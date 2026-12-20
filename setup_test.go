@@ -71,7 +71,7 @@ func TestAgentSelection(t *testing.T) {
 		{"all", "", []string{"codex", "agy"}},
 		{"claude,codex,codex", "", []string{"codex"}},
 	} {
-		got, err := selectAgents(tc.request, strings.NewReader(tc.input), io.Discard)
+		got, err := selectAgents(context.Background(), tc.request, nil, strings.NewReader(tc.input), io.Discard)
 		if err != nil || !slices.Equal(got, tc.want) {
 			t.Fatalf("%v: %v %v", tc, got, err)
 		}
@@ -92,6 +92,46 @@ func TestAgentSelection(t *testing.T) {
 		if fileExists(p[k]) {
 			t.Fatal(k)
 		}
+	}
+}
+
+// Run the other terminal's command exactly when the prompt reads its reply.
+type agentReply func() string
+
+func (reply agentReply) Read(p []byte) (int, error) {
+	return copy(p, reply()), io.EOF
+}
+
+func TestInstallManifestChangedDuringSelection(t *testing.T) {
+	for _, action := range []string{"uninstall", "update", "create"} {
+		t.Run(action, func(t *testing.T) {
+			home, paths := sandboxHome(t, "claude")
+			state := filepath.Join(shareDir(home), "install.json")
+			if action != "create" {
+				mustSetup(t, "install", "--agents", "claude")
+			}
+			var latest string
+			input := agentReply(func() string {
+				if action == "uninstall" {
+					mustSetup(t, "uninstall")
+				} else {
+					mustSetup(t, "install", "--agents", "claude", "--tab", "off")
+					latest = get(t, state)
+				}
+				return "claude\n"
+			})
+			err := setupWithInput(context.Background(), []string{"install"}, input)
+			if err == nil || !strings.Contains(err.Error(), "install.json 已被其他进程修改") {
+				t.Fatalf("expected concurrent manifest change, got %v", err)
+			}
+			if action == "uninstall" {
+				if fileExists(shareDir(home)) || fileExists(paths["binary"]) || fileExists(paths["claude"]) {
+					t.Fatal("stale install recreated uninstalled files")
+				}
+			} else if get(t, state) != latest || !strings.Contains(get(t, paths["snippet"]), "@tn_tab off") {
+				t.Fatal("stale install overwrote concurrent installation")
+			}
+		})
 	}
 }
 
@@ -173,10 +213,12 @@ func TestInstallRefusesPartialChanges(t *testing.T) {
 	a, _ := readChange(p["tmux"])
 	b, _ := readChange(p["claude"])
 	a.next = []byte("after")
-	b.next = []byte("other")
 	put(t, p["claude"], "concurrent update")
-	if err := commit([]change{a, b}); err == nil || get(t, p["tmux"]) != "before" || get(t, p["claude"]) != "concurrent update" {
-		t.Fatal("rollback failed")
+	for _, next := range [][]byte{[]byte("other"), b.old} {
+		b.next = next
+		if err := commit([]change{a, b}); err == nil || get(t, p["tmux"]) != "before" || get(t, p["claude"]) != "concurrent update" {
+			t.Fatalf("rollback failed for planned content %q", next)
+		}
 	}
 }
 

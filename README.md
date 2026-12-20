@@ -18,7 +18,7 @@ DONE      macbook           claude   %5     web:0.1
 
 每台机器独立安装。需要 tmux 和想监控的 CLI 在 PATH 中可执行。建议使用支持弹窗的 tmux 3.3+，已验证 tmux 3.7b。二进制安装包不需要 Go、Python、Node 或 sudo。源码安装需要 Go 1.22+。
 
-**macOS** 解压与你的芯片匹配的安装包，双击 **安装.command**，输入要接入的编号。卸载双击 **卸载.command**。这些是本地构建，未做 Apple 开发者签名和公证。
+**macOS** 解压与你的芯片匹配的安装包，双击 **安装.command**，勾选要接入的 Agent。卸载双击 **卸载.command**。这些是本地构建，未做 Apple 开发者签名和公证。
 
 **Linux 或终端用户** 在解压目录或源码根目录执行以下命令。
 
@@ -26,7 +26,35 @@ DONE      macbook           claude   %5     web:0.1
 ./install.sh
 ```
 
-只列出检测到的命令。输入 `1`、`1,2` 或 `codex,claude`，输入 `all` 选择所有已检测到的 Agent，直接回车取消。程序不启动任何 Agent。仅有配置目录、桌面应用或 shell 别名不算安装了对应的 CLI。
+用 **↑/↓** 移动，**空格** 勾选或取消勾选，**A** 全选或清空，**Enter** 确认。默认不勾选任何项。空选回车、Esc 或 Ctrl+C 均取消安装。只显示 PATH 中可执行的 CLI，检测时不会启动 Agent。
+
+复选框只接受按键操作。要按名称指定 Agent，请在终端运行 `./install.sh --agents codex,claude`。如果选择期间另一个终端更新或删除了安装记录，本次安装会停止。重新运行安装器即可按最新状态选择。
+
+### 以后追加 Agent
+
+装好新的 CLI 后，在同一台机器上运行以下命令。也可以再次双击 **安装.command** 或运行 `./install.sh`。
+
+```sh
+~/.local/bin/tmux-notify install
+```
+
+例如已经接入 Codex，后来安装了 Claude Code 和 agy，勾选 Claude Code 后会看到以下内容。
+
+```text
+已接入并保留  codex
+选择要新增的 Agent
+  ↑/↓ 移动   空格勾选   A 全选/清空
+  Enter 确认   Esc 取消
+
+> [x] Claude Code
+  [ ] Antigravity (agy)
+```
+
+确认后会保留 Codex 和原来的 Tab 模式，只新增 Claude Code，agy 的配置保持原样。没有新增 CLI 时，可以勾选已有接入进行更新。要缩小接入范围，先卸载再重新选择。
+
+### 命令行选项
+
+使用管道、终端窗口太小或 `TERM=dumb` 时，安装器改用文本提示，可输入 `1,2`、`codex,claude` 或 `all`，直接回车取消。
 
 也可以一次指定接入范围和显示方式。
 
@@ -37,7 +65,7 @@ DONE      macbook           claude   %5     web:0.1
 ```
 
 - 未找到的命令会跳过。没有可接入的 Agent 时不安装、不创建配置。只在显式选择的 Agent 配置中合并 hooks，保留其他处理器。
-- 再次安装会追加新选择的 Agent、更新程序和指定的 Tab 模式，原来接入的 Agent 保持不变。要缩小范围，先卸载再重新选择。
+- 脚本也能追加接入，例如 `~/.local/bin/tmux-notify install --agents agy`。只有显式指定 `--tab` 才会变更原来的 Tab 模式。
 - 重新启动选中的 CLI。**Codex 要求在 `/hooks` 中审核并信任新增命令**。安装程序不会代为授信。已有 tmux 服务会尝试立即加载当前实例，新服务从配置文件自动加载。
 - 预览只列出计划修改的文件。安装记录和原文件备份保存在 `~/.local/share/tmux-notify/install.json`，权限为 0600，可能含原配置中的敏感值，请勿分享。安装前会检查文件格式及冲突，遇到符号链接或无法安全合并的文件会停止。
 - 安装二进制为 `~/.local/bin/tmux-notify`，不会修改 shell 的 PATH。没有在后台启动常驻服务。

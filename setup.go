@@ -25,7 +25,7 @@ var snippet string
 
 var agentNames = []string{"codex", "claude", "agy"}
 
-func selectAgents(request string, in io.Reader, out io.Writer) ([]string, error) {
+func selectAgents(ctx context.Context, request string, installed []string, in io.Reader, out io.Writer) ([]string, error) {
 	var available []string
 	for _, agent := range agentNames {
 		if _, err := exec.LookPath(agent); err == nil {
@@ -36,6 +36,13 @@ func selectAgents(request string, in io.Reader, out io.Writer) ([]string, error)
 		if len(available) == 0 {
 			fmt.Fprintln(out, "未检测到支持的 Agent，未修改配置。")
 			return nil, nil
+		}
+		if fd, ok := pickerTerminal(in, out); ok {
+			selected, err := pickAgents(ctx, fd, out, available, installed)
+			if err == nil && len(selected) == 0 {
+				fmt.Fprintln(out, "已取消，未修改配置。")
+			}
+			return selected, err
 		}
 		for i, name := range available {
 			fmt.Fprintf(out, "  %d. %s\n", i+1, name)
@@ -141,19 +148,27 @@ func replace(path string, data []byte, mode os.FileMode) error {
 
 func same(a, b []byte) bool { return (a == nil) == (b == nil) && bytes.Equal(a, b) }
 
-// Validate the entire plan first. Refuse concurrent edits and roll back any
-// preceding writes on failure. A nil slice means the path should not exist.
+func (c change) checkUnchanged() error {
+	curr, err := readChange(c.path)
+	if err != nil {
+		return err
+	}
+	if !same(curr.old, c.old) {
+		return fmt.Errorf("%s 已被其他进程修改，请重试", c.path)
+	}
+	return nil
+}
+
+// Check even unchanged entries (notably install.json on a reinstall).
+// Roll back preceding writes on failure. A nil slice means an absent path.
 func commit(changes []change) error {
 	var applied []change
 	for _, c := range changes {
-		if same(c.old, c.next) {
-			continue
-		}
-		curr, err := readChange(c.path)
-		if err == nil && !same(curr.old, c.old) {
-			err = fmt.Errorf("%s 已被其他进程修改，请重试", c.path)
-		}
+		err := c.checkUnchanged()
 		if err == nil {
+			if same(c.old, c.next) {
+				continue
+			}
 			err = replace(c.path, c.next, c.mode)
 		}
 		if err != nil {
@@ -284,11 +299,15 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 }
 
 func setup(ctx context.Context, args []string) error {
+	return setupWithInput(ctx, args, os.Stdin)
+}
+
+func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	remove := args[0] == "uninstall"
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	var request, mode string
 	if !remove {
-		flags.StringVar(&request, "agents", "", "逗号分隔的 Agent 名称或 all，省略时交互选择")
+		flags.StringVar(&request, "agents", "", "逗号分隔的 Agent 名称或 all，省略时在终端勾选")
 		flags.StringVar(&mode, "tab", "", "auto、color、dot、title、off")
 	}
 	dry := flags.Bool("dry-run", false, "只检查和预览更改")
@@ -301,19 +320,8 @@ func setup(ctx context.Context, args []string) error {
 	if flags.NArg() != 0 {
 		return fmt.Errorf("多余参数 %q", flags.Args())
 	}
-	var selected []string
-	var err error
-	if !remove {
-		if !slices.Contains([]string{"", "auto", "dot", "color", "title", "off"}, mode) {
-			return fmt.Errorf("未知 Tab 模式 %q", mode)
-		}
-		selected, err = selectAgents(request, os.Stdin, os.Stdout)
-		if err != nil || len(selected) == 0 {
-			return err
-		}
-		if _, err := exec.LookPath("tmux"); err != nil {
-			return fmt.Errorf("请先安装 tmux，未修改配置")
-		}
+	if !slices.Contains([]string{"", "auto", "dot", "color", "title", "off"}, mode) {
+		return fmt.Errorf("未知 Tab 模式 %q", mode)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -338,11 +346,29 @@ func setup(ctx context.Context, args []string) error {
 		if err := m.validate(paths); err != nil {
 			return fmt.Errorf("安装记录 %s 无效，请恢复原记录：%w", state.path, err)
 		}
-	} else if err := checkOrphans(paths); err != nil {
-		return err
-	} else if remove {
-		fmt.Println("没有已管理的安装，无需卸载。")
-		return nil
+	}
+	var selected []string
+	if !remove {
+		selected, err = selectAgents(ctx, request, m.Agents, in, os.Stdout)
+		if err != nil || len(selected) == 0 {
+			return err
+		}
+		// Another terminal may have installed or removed the files during selection.
+		if err := state.checkUnchanged(); err != nil {
+			return err
+		}
+		if _, err := exec.LookPath("tmux"); err != nil {
+			return fmt.Errorf("请先安装 tmux，未修改配置")
+		}
+	}
+	if state.old == nil {
+		if err := checkOrphans(paths); err != nil {
+			return err
+		}
+		if remove {
+			fmt.Println("没有已管理的安装，无需卸载。")
+			return nil
+		}
 	}
 	if mode != "" {
 		m.Tab = mode
@@ -418,7 +444,8 @@ func setup(ctx context.Context, args []string) error {
 		_ = os.Remove(shareDir(home))
 		fmt.Println("已卸载 tmux-notify。重新启动使用中的 Agent 后生效。")
 	} else {
-		fmt.Printf("已安装 %s，Tab 模式 %s。请重启所选 Agent。\n", strings.Join(m.Agents, ", "), m.Tab)
+		fmt.Printf("已接入 %s，Tab 模式 %s。请重启本次选择的 Agent。\n", strings.Join(m.Agents, ", "), m.Tab)
+		fmt.Println("以后安装新的 CLI 后，运行 ~/.local/bin/tmux-notify install 即可追加接入。")
 		if slices.Contains(selected, "codex") {
 			fmt.Println("在 Codex 中打开 /hooks 审核并信任新增命令。")
 		}

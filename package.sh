@@ -16,6 +16,9 @@ for os in darwin linux; do
         fi
         cp -R examples docs "$build/$name/"
         cp "$(go list -m -f '{{.Dir}}' github.com/pelletier/go-toml/v2)/LICENSE" "$build/$name/go-toml-LICENSE"
+        for module in sys term; do
+            cp "$(go list -m -f '{{.Dir}}' "golang.org/x/$module")/LICENSE" "$build/$name/x-$module-LICENSE"
+        done
         COPYFILE_DISABLE=1 tar -czf "dist/$name.tar.gz" -C "$build" "$name"
     done
 done
