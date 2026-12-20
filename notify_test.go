@@ -1,0 +1,292 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func isolated(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CACHE_HOME", dir)
+	return dir
+}
+
+func TestSharedCodex(t *testing.T) {
+	isolated(t)
+	// The daemon always reports the first pane, even when pane 2 is active.
+	t.Setenv("TMUX_PANE", "%1")
+	t.Setenv("TMUX", "/not-a-real-socket,100,0")
+	const id = "11111111-1111-7111-8111-111110000000"
+	const raw = "%1\t0\tcodex\t\t1.0\tai\tReady | 22222222-2222-7222-8222-22222...\n" +
+		"%2\t0\tcodex\t\t1.1\tai\tThinking | 11111111-1111-7111-8111-11111..."
+	if err := hook("codex", strings.NewReader(`{"hook_event_name":"PermissionRequest","session_id":"`+id+`","prompt":"private"}`)); err != nil {
+		t.Fatal(err)
+	}
+	p := parsePanes(raw)
+	if len(p) != 2 || p[0].State != "idle" || p[1].State != "wait" {
+		t.Fatal(p)
+	}
+	t.Setenv("TMUX", "")
+	if err := hook("codex", strings.NewReader(`{"hook_event_name":"Stop","session_id":"`+id+`"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if p = parsePanes(strings.Replace(raw, "Thinking", "Ready", 1)); p[1].State != "done" {
+		t.Fatal(p)
+	}
+	if err := recordCodex(id, "clear"); err != nil {
+		t.Fatal(err)
+	}
+	if p = parsePanes(raw); p[0].State != "idle" || p[1].State != "run" {
+		t.Fatal(p)
+	}
+	// Both IDs share the title prefix. Neither event should override the TUI.
+	for _, thread := range []string{id, id[:35] + "1"} {
+		if err := recordCodex(thread, "wait"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if p = parsePanes(raw); p[1].State != "run" {
+		t.Fatal(p)
+	}
+	if got := codexState("project directory"); got != "unknown" {
+		t.Fatal(got)
+	}
+}
+
+func TestEvents(t *testing.T) {
+	for _, tc := range []struct {
+		h    hookInput
+		want string
+	}{
+		{hookInput{AgyEvent: "PreInvocation"}, "run"},
+		{hookInput{AgyEvent: "Stop", Conversation: "child", Root: "root"}, ""},
+		{hookInput{Event: "Stop", AgentID: "child"}, ""},
+		{hookInput{Event: "Interrupt"}, "idle"},
+		{hookInput{Event: "StopFailure"}, "error"},
+		{hookInput{Event: "PreToolUse", Tool: "AskUserQuestion"}, "wait"},
+		{hookInput{Event: "PostToolUse"}, "run"},
+	} {
+		if got := transition(tc.h); got != tc.want {
+			t.Errorf("%v: got %s, want %s", tc.h, got, tc.want)
+		}
+	}
+	for agent := range events {
+		var out bytes.Buffer
+		if err := hookConfig(agent, &out); err != nil {
+			t.Fatal(err)
+		}
+		if !json.Valid(out.Bytes()) || !strings.Contains(out.String(), "hook "+agent) {
+			t.Fatal(out.String())
+		}
+	}
+}
+
+func TestPaneScope(t *testing.T) {
+	isolated(t)
+	raw := "%1\t0\tclaude\tclaude:run:claude\t0.1\tdev\tprivate\n" +
+		"%1\t0\tclaude\tclaude:run:claude\t0.1\tlinked\tprivate\n" +
+		"%2\t0\tzsh\tagy:run:agy\t0.2\tdev\tprivate\n" +
+		"%3\t1\tagy\t\t0.3\tdev\tprivate\n" +
+		"%4\t0\tvim\tagy:run:vim\t0.4\tdev\tprivate\n" +
+		"%5\t0\tagy\tagy:done:agy\t0.5\tdev\tprivate"
+	p := parsePanes(raw)
+	b, _ := json.Marshal(p)
+	if len(p) != 2 || p[0].State != "run" || p[1].State != "done" || bytes.Contains(b, []byte("private")) {
+		t.Fatal(string(b))
+	}
+}
+
+func TestMultiHost(t *testing.T) {
+	dir := isolated(t)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	t.Setenv("TMUX_NOTIFY_SOCKET", filepath.Join(dir, "absent"))
+	const mock = `#!/bin/sh
+case "$*" in
+  *" bad "*) exit 255 ;;
+  *" broken "*) echo '{}' ;;
+  *" missingSession "*) echo '{"panes":[{"window":"2.1","pane":"%1","agent":"claude","state":"wait"}]}' ;;
+  *" emptySession "*) echo '{"panes":[{"session":"  ","window":"2.1","pane":"%1","agent":"claude","state":"wait"}]}' ;;
+  *" missingWindow "*) echo '{"panes":[{"session":"test","pane":"%1","agent":"claude","state":"wait"}]}' ;;
+  *" badWindow "*) echo '{"panes":[{"session":"test","window":"2-1","pane":"%1","agent":"claude","state":"wait"}]}' ;;
+  *) echo '{"panes":[{"session":"dev\u001b]0;bad\u0007","window":"2.0","pane":"%0","agent":"claude","state":"wait"}]}' ;;
+esac`
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(mock), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := remote(ctx, "-V"); err == nil {
+		t.Fatal("unexpected SSH option")
+	}
+	var result string
+	monitor(ctx, []string{"local", "ok", "bad", "broken", "missingSession", "emptySession", "missingWindow", "badWindow"}, 0, func(ms []machine) { result = table(ms, false) })
+	if !strings.Contains(result, "AI WAIT 1  OFFLINE 6") || strings.ContainsAny(result, "\x1b\a") {
+		t.Fatal(result)
+	}
+}
+
+// Run the test executable under a known foreground name without starting a
+// real agent, reading any user credentials or contacting a model.
+func TestForegroundHelper(t *testing.T) {
+	if os.Getenv("TN_FOREGROUND_TEST") == "1" {
+		time.Sleep(30 * time.Second)
+	}
+}
+
+func TestTmux(t *testing.T) {
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("tmux unavailable")
+	}
+	dir := isolated(t)
+	// Short socket path for macOS.
+	s, err := os.MkdirTemp("/tmp", "tn-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(s)
+	socket := filepath.Join(s, "test")
+	t.Setenv("TMUX_NOTIFY_SOCKET", socket)
+	t.Setenv("TMUX", "")
+	t.Setenv("SHELL", "/bin/sh")
+	t.Setenv("TN_FOREGROUND_TEST", "1")
+	t.Setenv("PATH", s+":"+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	if _, err = tmux(ctx, "-f", "/dev/null", "new-session", "-d", "-s", "ai", "-c", dir, "exec sleep 15"); err != nil {
+		t.Fatal(err)
+	}
+	defer tmux(ctx, "kill-server")
+	t.Setenv("TMUX", socket+",1,0")
+	t.Setenv("TMUX_PANE", "%0")
+	for i := 0; i < 2; i++ {
+		if _, err = tmux(ctx, "source-file", "examples/tmux.conf", ";", "source-file", "examples/title.conf"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	right, err := tmux(ctx, "show-options", "-gv", "status-right")
+	if err != nil || strings.Count(string(right), "tmux-notify status") != 1 {
+		t.Fatalf("%s %v", right, err)
+	}
+	// A background hook may inherit this pane while sleep is still active.
+	if err = hook("claude", strings.NewReader(`{"hook_event_name":"PermissionRequest"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := tmux(ctx, "show-options", "-pqv", "-t", "%0", paneOption); err != nil || len(got) != 0 {
+		t.Fatalf("claimed sleep: %q %v", got, err)
+	}
+	if snap, err := local(ctx); err != nil || len(snap.Panes) != 0 {
+		t.Fatalf("sleep reported as agent: %v %v", snap, err)
+	}
+
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, agent := range []string{"claude", "agy", "codex"} {
+		name := agent
+		if agent == "claude" {
+			name = "2.1.294"
+			if err = os.Symlink(name, filepath.Join(s, agent)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err = os.WriteFile(filepath.Join(s, name), bin, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = tmux(ctx, "respawn-pane", "-k", "-t", "%0", filepath.Join(s, name), "-test.run=^TestForegroundHelper$"); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			cur, err := tmux(ctx, "display-message", "-p", "-t", "%0", "#{pane_current_command}")
+			if err != nil || ctx.Err() != nil {
+				t.Fatalf("waiting for %s: %s %v", name, cur, err)
+			}
+			if strings.TrimSpace(string(cur)) == name {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		assertState := func(want string) {
+			t.Helper()
+			snap, err := local(ctx)
+			if err != nil || len(snap.Panes) != 1 || snap.Panes[0].Agent != agent || snap.Panes[0].State != want {
+				t.Fatalf("%s: got %+v (%v); want %s", agent, snap, err, want)
+			}
+		}
+		send := func(source, event string) {
+			t.Helper()
+			if err = hook(source, strings.NewReader(event)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		switch agent {
+		case "claude":
+			send("claude", `{"hook_event_name":"PermissionRequest"}`)
+			assertState("wait")
+			send("agy", `{"hookEventName":"Stop"}`)
+			assertState("wait")
+			send("claude", `{"hook_event_name":"Stop"}`)
+			assertState("done")
+			send("claude", `{"hook_event_name":"SessionEnd"}`)
+			if got, err := tmux(ctx, "show-options", "-pqv", "-t", "%0", paneOption); err != nil || len(got) != 0 {
+				t.Fatalf("SessionEnd retained %q %v", got, err)
+			}
+		case "agy":
+			send("agy", `{"hookEventName":"PreInvocation"}`)
+			assertState("run")
+			send("claude", `{"hook_event_name":"SessionEnd"}`)
+			assertState("run")
+			for reason, want := range map[string]string{"NO_TOOL_CALL": "done", "ERROR": "error", "USER_CANCELED": "idle", "MAX_INVOCATIONS": "error", "OTHER": "unknown"} {
+				send("agy", `{"hookEventName":"Stop","terminationReason":"`+reason+`"}`)
+				assertState(want)
+			}
+		case "codex":
+			send("codex", `{"hook_event_name":"PermissionRequest","session_id":"11111111-1111-7111-8111-111110000000"}`)
+			for _, suffix := range []string{"...", "…"} {
+				if _, err = tmux(ctx, "select-pane", "-t", "%0", "-T", "Thinking | 11111111-1111-7111-8111-11111"+suffix); err != nil {
+					t.Fatal(err)
+				}
+				assertState("wait")
+			}
+		}
+	}
+}
+
+func TestSessionScopeWithoutSignalSupport(t *testing.T) {
+	dir := isolated(t)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	t.Setenv("TMUX_NOTIFY_SOCKET", "")
+	const fake = `#!/bin/sh
+case "$1" in
+ list-clients) printf '1234\t/dev/tty1\t$9\t0\tdot\tlinux\t\t\n' ;;
+ list-panes)
+    case "$*" in
+       *'-s -t $9'*) printf '%%1\t0\tagy\tagy:run:agy\t0.0\tselected\tx\n' ;;
+       *) exit 1 ;;
+    esac ;;
+ *) touch "$HOME/unexpected-terminal-write"; exit 1 ;;
+esac`
+	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(fake), 0700); err != nil {
+		t.Fatal(err)
+	}
+	s, err := clientStatus(context.Background(), "1234")
+	if err != nil || len(s.Panes) != 1 || s.Panes[0].Session != "selected" {
+		t.Fatalf("scope lost: %v %v", s, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "unexpected-terminal-write")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected terminal write: %v", err)
+	}
+}

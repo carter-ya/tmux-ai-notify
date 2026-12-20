@@ -1,0 +1,443 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+//go:embed examples/tmux.conf
+var snippet string
+
+var agentNames = []string{"codex", "claude", "agy"}
+
+func selectAgents(request string, in io.Reader, out io.Writer) ([]string, error) {
+	var available []string
+	for _, agent := range agentNames {
+		if _, err := exec.LookPath(agent); err == nil {
+			available = append(available, agent)
+		}
+	}
+	if request == "" {
+		if len(available) == 0 {
+			fmt.Fprintln(out, "未检测到支持的 Agent，未修改配置。")
+			return nil, nil
+		}
+		for i, name := range available {
+			fmt.Fprintf(out, "  %d. %s\n", i+1, name)
+		}
+		fmt.Fprint(out, "选择要接入的 Agent（输入编号或名称，逗号分隔，all 全选，回车取消）> ")
+		line, err := bufio.NewReader(in).ReadString('\n')
+		if err != nil && err != io.EOF {
+			return nil, err
+		}
+		request = strings.TrimSpace(line)
+		if request == "" {
+			fmt.Fprintln(out, "已取消，未修改配置。脚本调用可使用 --agents codex,claude")
+			return nil, nil
+		}
+	}
+	if request == "all" {
+		request = strings.Join(agentNames, ",")
+	}
+	var selected []string
+	for _, name := range strings.FieldsFunc(request, func(r rune) bool { return strings.ContainsRune(",， \t", r) }) {
+		if n, err := strconv.Atoi(name); err == nil && n >= 1 && n <= len(available) {
+			name = available[n-1]
+		}
+		if !slices.Contains(agentNames, name) {
+			return nil, fmt.Errorf("未知 Agent %q，可选 codex、claude、agy", name)
+		}
+		if !slices.Contains(available, name) {
+			fmt.Fprintf(out, "跳过 %s，PATH 中未找到该命令。\n", name)
+			continue
+		}
+		if !slices.Contains(selected, name) {
+			selected = append(selected, name)
+		}
+	}
+	return selected, nil
+}
+
+type ownedFile struct {
+	Path     string
+	Original []byte
+	Existed  bool
+	Digest   string
+}
+
+type manifest struct {
+	Version   int
+	Tab       string
+	Agents    []string
+	Files     map[string]ownedFile
+	Integrity string `json:",omitempty"`
+}
+
+type change struct {
+	path      string
+	old, next []byte
+	mode      os.FileMode
+}
+
+func digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
+
+func readChange(path string) (change, error) {
+	c := change{path: path, mode: 0600}
+	fi, err := os.Lstat(path)
+	if os.IsNotExist(err) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	if !fi.Mode().IsRegular() {
+		return c, fmt.Errorf("%s 不是普通文件，保留原状", path)
+	}
+	c.mode = fi.Mode().Perm()
+	c.old, err = os.ReadFile(path)
+	return c, err
+}
+
+func replace(path string, data []byte, mode os.FileMode) error {
+	if data == nil {
+		return os.Remove(path)
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".tmux-notify-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err = f.Write(data); err == nil {
+		err = f.Chmod(mode)
+	}
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), path)
+}
+
+func same(a, b []byte) bool { return (a == nil) == (b == nil) && bytes.Equal(a, b) }
+
+// Validate the entire plan first. Refuse concurrent edits and roll back any
+// preceding writes on failure. A nil slice means the path should not exist.
+func commit(changes []change) error {
+	var applied []change
+	for _, c := range changes {
+		if same(c.old, c.next) {
+			continue
+		}
+		curr, err := readChange(c.path)
+		if err == nil && !same(curr.old, c.old) {
+			err = fmt.Errorf("%s 已被其他进程修改，请重试", c.path)
+		}
+		if err == nil {
+			err = replace(c.path, c.next, c.mode)
+		}
+		if err != nil {
+			for i := len(applied) - 1; i >= 0; i-- {
+				a := applied[i]
+				now, checkErr := readChange(a.path)
+				if checkErr != nil || !same(now.old, a.next) {
+					err = errors.Join(err, fmt.Errorf("%s 在回滚前又有改动，保留最新内容", a.path))
+					continue
+				}
+				err = errors.Join(err, replace(a.path, a.old, a.mode))
+			}
+			return err
+		}
+		applied = append(applied, c)
+	}
+	return nil
+}
+
+func shareDir(home string) string { return filepath.Join(home, ".local", "share", "tmux-notify") }
+
+func configPaths(home string) map[string]string {
+	codex := os.Getenv("CODEX_HOME")
+	if codex == "" {
+		codex = filepath.Join(home, ".codex")
+	}
+	claude := os.Getenv("CLAUDE_CONFIG_DIR")
+	if claude == "" {
+		claude = filepath.Join(home, ".claude")
+	}
+	xdg := os.Getenv("XDG_CONFIG_HOME")
+	if xdg == "" {
+		xdg = filepath.Join(home, ".config")
+	}
+	rc := filepath.Join(home, ".tmux.conf")
+	alt := filepath.Join(xdg, "tmux", "tmux.conf")
+	if _, err := os.Stat(rc); os.IsNotExist(err) {
+		if fileExists(alt) {
+			rc, alt = alt, rc
+		}
+	}
+	return map[string]string{
+		"tmux":    rc,
+		"tmuxAlt": alt,
+		"binary":  filepath.Join(home, ".local", "bin", "tmux-notify"),
+		"snippet": filepath.Join(shareDir(home), "tmux.conf"),
+		"agents":  filepath.Join(shareDir(home), "agents"),
+		"codex":   filepath.Join(codex, "hooks.json"),
+		"title":   filepath.Join(codex, "config.toml"),
+		"claude":  filepath.Join(claude, "settings.json"),
+		"agy":     filepath.Join(home, ".gemini", "config", "hooks.json"),
+	}
+}
+
+func fileExists(path string) bool { _, err := os.Stat(path); return err == nil }
+
+func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
+	record, owned := m.Files[kind]
+	if owned {
+		if !remove && path != record.Path {
+			return change{}, fmt.Errorf("%s 的配置路径已从 %s 变更为 %s，请先卸载再重新选择", kind, record.Path, path)
+		}
+		path = record.Path
+	}
+	if !filepath.IsAbs(path) {
+		return change{}, fmt.Errorf("需要绝对路径 %s", path)
+	}
+	c, err := readChange(path)
+	if err != nil {
+		return c, err
+	}
+	if remove && (c.old == nil || digest(c.old) == record.Digest) {
+		if c.old != nil && record.Existed {
+			c.next = record.Original
+		}
+		return c, nil
+	}
+	if !owned {
+		record = ownedFile{Path: path, Original: c.old, Existed: c.old != nil}
+	}
+	switch kind {
+	case "binary", "snippet", "agents":
+		if remove {
+			return c, fmt.Errorf("%s 已被修改，保留原文件，请先移走它再卸载", path)
+		}
+		if kind == "binary" {
+			var src string
+			src, err = os.Executable()
+			if err == nil {
+				c.next, err = os.ReadFile(src)
+			}
+			if c.old == nil {
+				c.mode = 0755
+			}
+		} else if kind == "snippet" {
+			c.next = []byte(strings.Replace(snippet, "@tn_tab auto", "@tn_tab "+m.Tab, 1))
+		} else {
+			c.next = []byte(strings.Join(m.Agents, ",") + "\n")
+		}
+		if c.old != nil && !same(c.old, c.next) && (!owned || record.Digest != digest(c.old)) {
+			return c, fmt.Errorf("%s 不是本次安装管理的版本，保留原文件", path)
+		}
+		// These are dedicated installation files, not shared configuration.
+		record.Original = nil
+		record.Existed = false
+	case "tmux":
+		c.next, err = editTmux(c.old, remove)
+	case "title":
+		c.next, err = editTitle(c.old, record.Original, remove)
+	case "codex", "claude", "agy":
+		c.next, err = editHooks(c.old, record.Original, kind, exe, remove)
+	default:
+		return c, fmt.Errorf("未知安装记录 %s", kind)
+	}
+	if err != nil {
+		return c, fmt.Errorf("%s: %w", path, err)
+	}
+	if !remove {
+		// Never claim edits made after installation as part of the original backup.
+		if !owned || record.Digest == digest(c.old) || kind == "binary" || kind == "snippet" || kind == "agents" {
+			record.Digest = digest(c.next)
+		}
+		if owned || !same(c.old, c.next) || kind == "binary" || kind == "snippet" || kind == "agents" {
+			m.Files[kind] = record
+		}
+	}
+	return c, nil
+}
+
+func setup(ctx context.Context, args []string) error {
+	remove := args[0] == "uninstall"
+	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	var request, mode string
+	if !remove {
+		flags.StringVar(&request, "agents", "", "逗号分隔的 Agent 名称或 all，省略时交互选择")
+		flags.StringVar(&mode, "tab", "", "auto、color、dot、title、off")
+	}
+	dry := flags.Bool("dry-run", false, "只检查和预览更改")
+	if err := flags.Parse(args[1:]); err != nil {
+		if err == flag.ErrHelp {
+			return nil
+		}
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("多余参数 %q", flags.Args())
+	}
+	var selected []string
+	var err error
+	if !remove {
+		if !slices.Contains([]string{"", "auto", "dot", "color", "title", "off"}, mode) {
+			return fmt.Errorf("未知 Tab 模式 %q", mode)
+		}
+		selected, err = selectAgents(request, os.Stdin, os.Stdout)
+		if err != nil || len(selected) == 0 {
+			return err
+		}
+		if _, err := exec.LookPath("tmux"); err != nil {
+			return fmt.Errorf("请先安装 tmux，未修改配置")
+		}
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	paths := configPaths(home)
+	state, err := readChange(filepath.Join(shareDir(home), "install.json"))
+	if err != nil {
+		return err
+	}
+	m := manifest{Version: 2, Tab: "auto", Files: map[string]ownedFile{}}
+	if state.old != nil {
+		m = manifest{}
+		if err := json.Unmarshal(state.old, &m); err != nil {
+			return fmt.Errorf("安装记录 %s 无效，请恢复原记录：%w", state.path, err)
+		}
+		// A new ~/.tmux.conf can shadow the original XDG config. Uninstall
+		// may still clean that known path without touching the new file.
+		if remove && m.Files["tmux"].Path == paths["tmuxAlt"] {
+			paths["tmux"] = paths["tmuxAlt"]
+		}
+		if err := m.validate(paths); err != nil {
+			return fmt.Errorf("安装记录 %s 无效，请恢复原记录：%w", state.path, err)
+		}
+	} else if err := checkOrphans(paths); err != nil {
+		return err
+	} else if remove {
+		fmt.Println("没有已管理的安装，无需卸载。")
+		return nil
+	}
+	if mode != "" {
+		m.Tab = mode
+	}
+	kinds := []string{"binary", "snippet", "agents", "tmux"}
+	for _, a := range selected {
+		kinds = append(kinds, a)
+		if !slices.Contains(m.Agents, a) {
+			m.Agents = append(m.Agents, a)
+			// Set the title only on first integration. Later changes, even
+			// deleting the setting entirely, belong to the user.
+			if a == "codex" {
+				kinds = append(kinds, "title")
+			}
+		}
+	}
+	if remove {
+		kinds = nil
+		for _, k := range []string{"tmux", "title", "codex", "claude", "agy", "agents", "snippet", "binary"} {
+			if _, ok := m.Files[k]; ok {
+				kinds = append(kinds, k)
+			}
+		}
+	}
+	var changes []change
+	for _, kind := range kinds {
+		c, err := m.plan(kind, paths[kind], paths["binary"], remove)
+		if err != nil {
+			return err
+		}
+		changes = append(changes, c)
+	}
+	if !remove {
+		m.Version = 2
+		m.Integrity = m.checksum()
+		if err := m.validate(paths); err != nil {
+			return err
+		}
+		state.next, err = json.Marshal(m)
+		if err != nil {
+			return err
+		}
+	}
+	changes = append(changes, state)
+	for _, c := range changes {
+		if !same(c.old, c.next) {
+			fmt.Println("  ", c.path)
+		}
+	}
+	if *dry {
+		fmt.Println("仅预览，未写入任何文件。")
+		return nil
+	}
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	if err = commit(changes); err != nil {
+		return err
+	}
+	live, stop := context.WithTimeout(ctx, 5*time.Second)
+	defer stop()
+	if _, err := tmux(live, "list-sessions", "-F", "#{session_id}"); err == nil {
+		if remove {
+			unload(live)
+		} else if _, err = tmux(live, "source-file", paths["snippet"]); err != nil {
+			fmt.Fprintln(os.Stderr, "配置已写入，当前 tmux 未能加载，请检查 tmux 版本。")
+		}
+	}
+	if remove {
+		if slices.Contains(m.Agents, "codex") {
+			cleanCache()
+		}
+		_ = os.Remove(shareDir(home))
+		fmt.Println("已卸载 tmux-notify。重新启动使用中的 Agent 后生效。")
+	} else {
+		fmt.Printf("已安装 %s，Tab 模式 %s。请重启所选 Agent。\n", strings.Join(m.Agents, ", "), m.Tab)
+		if slices.Contains(selected, "codex") {
+			fmt.Println("在 Codex 中打开 /hooks 审核并信任新增命令。")
+		}
+		fmt.Println("卸载请从原安装包或源码目录运行 ./uninstall.sh")
+	}
+	return nil
+}
+
+func cleanCache() {
+	dir, err := codexDir()
+	if err != nil {
+		return
+	}
+	files, _ := os.ReadDir(dir)
+	for _, f := range files {
+		if f.Type().IsRegular() && threadID.MatchString(f.Name()) {
+			_ = os.Remove(filepath.Join(dir, f.Name()))
+		}
+	}
+	_ = os.Remove(dir)
+	_ = os.Remove(filepath.Dir(dir))
+}

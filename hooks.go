@@ -1,0 +1,158 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// One foreground agent per pane. Command arguments and prompts stay out of tmux.
+const paneOption = "@tmux_notify"
+
+var events = map[string][]string{
+	"codex":  {"SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "Interrupt", "Stop", "SessionEnd"},
+	"claude": {"SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "StopFailure", "Interrupt", "Stop", "SessionEnd"},
+	"agy":    {"SessionStart", "PreInvocation", "Stop"},
+}
+
+type hookInput struct {
+	Session           string `json:"session_id"`
+	Event             string `json:"hook_event_name"`
+	AgyEvent          string `json:"hookEventName"`
+	TerminationReason string `json:"terminationReason"`
+	Tool              string `json:"tool_name"`
+	AgentID           string `json:"agent_id"`
+	Conversation      string `json:"conversationId"`
+	Root              string `json:"rootConversationId"`
+}
+
+func transition(h hookInput) string {
+	if h.AgentID != "" || (h.Root != "" && h.Conversation != h.Root) {
+		return ""
+	}
+	event := h.Event
+	if event == "" {
+		event = h.AgyEvent
+	}
+	switch event {
+	case "SessionStart", "Interrupt":
+		return "idle"
+	case "PreToolUse":
+		switch h.Tool {
+		case "AskUserQuestion", "ExitPlanMode", "request_user_input":
+			return "wait"
+		}
+		return "run"
+	case "UserPromptSubmit", "PreInvocation", "PostToolUse", "PostToolUseFailure":
+		return "run"
+	case "PermissionRequest":
+		return "wait"
+	case "Stop":
+		switch h.TerminationReason {
+		case "ERROR", "MAX_INVOCATIONS", "MAX_FORCED_INVOCATIONS", "MAX_TOKEN_BUDGET_EXCEEDED":
+			return "error"
+		case "USER_CANCELED":
+			return "idle"
+		case "", "NO_TOOL_CALL", "TERMINAL_STEP_TYPE", "TERMINAL_CUSTOM_HOOK", "INJECTED_RESPONSE":
+			return "done"
+		default:
+			return "unknown"
+		}
+	case "StopFailure":
+		return "error"
+	case "SessionEnd":
+		return "clear"
+	}
+	return ""
+}
+
+// On macOS tmux can report the versioned native binary behind a CLI
+// symlink. Never accept arbitrary executables (e.g. node, sleep or vim).
+var versionName = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+$`)
+
+func nativeVersion(agent string) string {
+	path, err := exec.LookPath(agent)
+	if err != nil {
+		return ""
+	}
+	path, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return ""
+	}
+	if base := filepath.Base(path); versionName.MatchString(base) {
+		return base
+	}
+	return ""
+}
+
+func hook(agent string, input io.Reader) error {
+	if events[agent] == nil {
+		return fmt.Errorf("unknown agent %q", agent)
+	}
+	id := os.Getenv("TMUX_PANE")
+	if agent != "codex" && (!paneID.MatchString(id) || os.Getenv("TMUX") == "") {
+		return nil
+	}
+	var h hookInput
+	if err := json.NewDecoder(input).Decode(&h); err != nil {
+		return err
+	}
+	state := transition(h)
+	if state == "" {
+		return nil
+	}
+	if agent == "codex" {
+		return recordCodex(h.Session, state)
+	}
+	// A background process also inherits TMUX_PANE. Evaluate the foreground
+	// guard in tmux, including when clearing a pane on SessionEnd.
+	match := "#{==:#{b:pane_current_command}," + agent + "}"
+	if version := nativeVersion(agent); version != "" {
+		match = "#{||:" + match + ",#{==:#{b:pane_current_command}," + version + "}}"
+	}
+	action := fmt.Sprintf(`set-option -pF -t %s %s "%s:%s:#{pane_current_command}"`, id, paneOption, agent, state)
+	if state == "clear" {
+		action = fmt.Sprintf("set-option -pu -t %s %s", id, paneOption)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
+	defer cancel()
+	_, err := tmux(ctx, "if-shell", "-F", "-t", id, match, action)
+	return err
+}
+
+// Print a mergeable fragment. The agent's existing configuration is never edited.
+func hookConfig(agent string, out io.Writer) error {
+	if events[agent] == nil {
+		return fmt.Errorf("unknown agent %q", agent)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	key, group := hookGroup(agent, exe)
+	enc := json.NewEncoder(out)
+	enc.SetIndent("", "  ")
+	return enc.Encode(map[string]any{key: group})
+}
+
+func hookGroup(agent, exe string) (string, map[string]any) {
+	command := "'" + strings.ReplaceAll(exe, "'", "'\\''") + "' hook " + agent
+	handler := map[string]any{"type": "command", "command": command, "timeout": json.Number("2")}
+	key := "hooks"
+	entry := map[string]any{"hooks": []any{handler}}
+	if agent == "agy" {
+		key, entry = "tmux-notify", handler
+	}
+	group := map[string]any{}
+	for _, event := range events[agent] {
+		group[event] = []any{entry}
+	}
+	return key, group
+}

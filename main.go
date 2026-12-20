@@ -1,0 +1,173 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const usage = `tmux-notify — monitor foreground AI agents in tmux
+
+  tmux-notify install [--agents codex,claude,agy] [--tab auto|dot|color|title|off]
+  tmux-notify uninstall
+  tmux-notify list [ssh-host ...]                 Show a local or multi-host report
+  tmux-notify watch [-title] [-tab dot|color] [-interval 3s] [ssh-host ...]
+  tmux-notify status                              Local tmux status line
+  tmux-notify snapshot                            Local JSON for SSH
+  tmux-notify hooks codex|claude|agy              Print a hook config fragment
+  tmux-notify hook codex|claude|agy               Read one hook event on stdin
+  tmux-notify demo                                Preview a sample report
+
+Hosts are SSH aliases. Local panes are always included. Put options before hosts.`
+
+func run(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		args = []string{"list"}
+	}
+	switch args[0] {
+	case "help", "-h", "--help":
+		fmt.Println(usage)
+		return nil
+	case "install", "uninstall":
+		return setup(ctx, args)
+	case "clear-tab":
+		if len(args) != 2 {
+			return fmt.Errorf("expected a client tty")
+		}
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
+		defer cancel()
+		clearTab(ctx, args[1])
+		return nil
+	case "hook", "hooks":
+		if len(args) != 2 {
+			return fmt.Errorf("expected an agent: codex, claude or agy")
+		}
+		if args[0] == "hooks" {
+			return hookConfig(args[1], os.Stdout)
+		}
+		return hook(args[1], os.Stdin)
+	case "snapshot", "status":
+		if len(args) != 1 && !(args[0] == "status" && len(args) == 2) {
+			return fmt.Errorf("%s is local only", args[0])
+		}
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		var s Snapshot
+		var err error
+		if len(args) == 2 {
+			s, err = clientStatus(ctx, args[1])
+		} else {
+			s, err = local(ctx)
+		}
+		if args[0] == "status" {
+			if err != nil {
+				fmt.Println("AI ?")
+				return err
+			}
+			fmt.Println(summary([]machine{{data: s}}))
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(s)
+	case "demo":
+		fmt.Print(table([]machine{
+			{name: "macbook", data: Snapshot{Panes: []Pane{
+				{"api", "1.0", "%2", "codex", "run"},
+				{"web", "0.1", "%5", "claude", "done"},
+			}}},
+			{name: "dev-box", data: Snapshot{Panes: []Pane{{"infra", "2.0", "%2", "claude", "wait"}, {"agent", "0.0", "%7", "agy", "run"}}}},
+		}, false))
+		return nil
+	case "watch", "list":
+		return dashboard(ctx, args)
+	default:
+		return fmt.Errorf("unknown command %q\n%s", args[0], usage)
+	}
+}
+
+func dashboard(ctx context.Context, args []string) error {
+	watch := args[0] == "watch"
+	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	var title bool
+	var tab string
+	var interval time.Duration
+	if watch {
+		flags.StringVar(&tab, "tab", "", "iTerm2 tab signal: color or dot")
+		flags.BoolVar(&title, "title", false, "set the terminal tab title (outside tmux)")
+		flags.DurationVar(&interval, "interval", 3*time.Second, "delay between polls")
+	}
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if watch && interval < time.Second {
+		return fmt.Errorf("interval must be at least 1s")
+	}
+	host, _ := os.Hostname()
+	names := []string{strings.Split(host, ".")[0]}
+	for _, name := range flags.Args() {
+		if !destination.MatchString(name) {
+			return fmt.Errorf("invalid SSH host %q", name)
+		}
+		if !slices.Contains(names[1:], name) {
+			names = append(names, name)
+		}
+	}
+	stat, err := os.Stdout.Stat()
+	tty := err == nil && stat.Mode()&os.ModeCharDevice != 0 && os.Getenv("TERM") != "dumb"
+	if tab != "" && tab != "color" && tab != "dot" {
+		return fmt.Errorf("expected -tab color or -tab dot")
+	}
+	if (title || tab != "") && (!tty || os.Getenv("TMUX") != "") {
+		return fmt.Errorf("-title and -tab require a terminal outside tmux")
+	}
+	lastSignal := ""
+	if watch && tty {
+		defer func() {
+			if lastSignal != "" {
+				fmt.Print(tabSequence(tab, "", ""))
+			}
+		}()
+		fmt.Print("\033[?1049h\033[?25l")
+		defer fmt.Print("\033[?25h\033[?1049l")
+		if title {
+			defer fmt.Print("\033]0;\a")
+		}
+	}
+	monitor(ctx, names, interval, func(ms []machine) {
+		var out strings.Builder
+		if watch && tty {
+			if signal := tabSignal(ms); tab != "" && signal != lastSignal {
+				out.WriteString(tabSequence(tab, signal, ""))
+				lastSignal = signal
+			}
+			if title {
+				fmt.Fprintf(&out, "\033]0;%s\a", summary(ms))
+			}
+			out.WriteString("\033[H\033[2J")
+		}
+		out.WriteString(table(ms, tty && os.Getenv("NO_COLOR") == ""))
+		if watch {
+			fmt.Fprintf(&out, "\n%s   refresh %s   Ctrl+C to exit\n", time.Now().Format("15:04:05"), interval)
+		}
+		fmt.Print(out.String())
+	})
+	return nil
+}
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "tmux-notify:", err)
+		os.Exit(1)
+	}
+}
