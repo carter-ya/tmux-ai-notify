@@ -57,6 +57,12 @@ func tmux(ctx context.Context, args ...string) ([]byte, error) {
 	return out, err
 }
 
+// Version-named native executables are accepted only when the installed
+// agent resolves to that version. Codex is identified by its TUI command.
+func agentCommand(agent, cmd string) bool {
+	return cmd == agent || agent != "codex" && versionName.MatchString(cmd) && cmd == nativeVersion(agent)
+}
+
 func parsePanes(raw string) []Pane {
 	panes := []Pane{}
 	seen := make(map[string]bool)
@@ -78,7 +84,7 @@ func parsePanes(raw string) []Pane {
 			// Also verify the recorded identity when reading options created by
 			// older hooks, which could claim an unrelated foreground program.
 			if agent != "codex" && events[agent] != nil && validState(state) && command == f[2] &&
-				(cmd == agent || versionName.MatchString(cmd) && cmd == nativeVersion(agent)) {
+				agentCommand(agent, cmd) {
 				p.Agent, p.State = agent, state
 				if state == "done" {
 					p.completion = digest([]byte(f[3]))

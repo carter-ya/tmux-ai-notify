@@ -24,12 +24,13 @@ var appVersion = strings.TrimSpace(versionFile)
 
 const usage = `tmux-notify — monitor foreground AI agents in tmux
 
-  tmux-notify install [--agents codex,claude,agy] [--tab auto|emoji|dot|color|title|off] [--mouse on|keep]
-  tmux-notify install --upgrade [--mouse on|keep] [--dry-run]  Update existing integrations only
+  tmux-notify install                             Choose tools and features interactively
+  tmux-notify install --agents codex,claude,agy [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off]
+  tmux-notify install --upgrade [--desktop on|title|off] [--dry-run]  Update existing integrations only
   tmux-notify --version                         Show the program version
   tmux-notify uninstall
   tmux-notify list [ssh-host ...]                 Show a local or multi-host report
-  tmux-notify watch [-title] [-tab dot|color|emoji] [-interval 3s] [ssh-host ...]
+  tmux-notify watch [-notify | -notify-title] [-title] [-tab dot|color|emoji] [-interval 3s] [ssh-host ...]
   tmux-notify status                              Local tmux status line
   tmux-notify snapshot                            Local JSON for SSH
   tmux-notify hooks codex|claude|agy              Print a hook config fragment
@@ -158,10 +159,12 @@ func stdoutStyle() reportStyle {
 func dashboard(ctx context.Context, args []string) (err error) {
 	watch := args[0] == "watch"
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
-	var title bool
+	var title, notify, notifyTitle bool
 	var tab string
 	var interval time.Duration
 	if watch {
+		flags.BoolVar(&notify, "notify", false, "send desktop notifications (outside tmux)")
+		flags.BoolVar(&notifyTitle, "notify-title", false, "enable notifications with local task titles")
 		flags.StringVar(&tab, "tab", "", "emoji title or iTerm2 color or dot")
 		flags.BoolVar(&title, "title", false, "set the terminal tab title (outside tmux)")
 		flags.DurationVar(&interval, "interval", 3*time.Second, "delay between polls")
@@ -190,8 +193,9 @@ func dashboard(ctx context.Context, args []string) (err error) {
 	} else if tab != "" && tab != "color" && tab != "dot" {
 		return fmt.Errorf("expected -tab color, -tab dot or -tab emoji")
 	}
-	if (title || tab != "") && (!tty || os.Getenv("TMUX") != "") {
-		return fmt.Errorf("-title and -tab require a terminal outside tmux")
+	notify = notify || notifyTitle
+	if (title || tab != "" || notify) && (!tty || os.Getenv("TMUX") != "") {
+		return fmt.Errorf("-title, -tab, -notify and -notify-title require a terminal outside tmux")
 	}
 	lastSignal := ""
 	if watch && tty {
@@ -229,9 +233,17 @@ func dashboard(ctx context.Context, args []string) (err error) {
 			}
 		}
 	}
-	monitor(ctx, names, interval, titles, animate, func(ms []machine) {
+	opts := monitorOptions{titles: titles, animate: animate}
+	if notify {
+		terminal := watchNotificationTerm()
+		opts.notify = func(alert desktopAlert, host string, local bool) string {
+			return alert.sequence(ctx, host, terminal, local, notifyTitle)
+		}
+	}
+	monitor(ctx, names, interval, opts, func(ms []machine, banner string) {
 		var out strings.Builder
 		if watch && tty {
+			out.WriteString(banner)
 			style.width, _, _ = term.GetSize(int(os.Stdout.Fd()))
 			// Keep the cursor off the right margin when clearing line tails.
 			style.width = max(0, style.width-1)

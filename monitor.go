@@ -127,21 +127,39 @@ func collect(ctx context.Context, index int, name string, titles *codexTitles) m
 	return m
 }
 
+type monitorOptions struct {
+	titles  *codexTitles
+	animate func([]machine)
+	notify  func(alert desktopAlert, host string, local bool) string
+}
+
 // Each host refreshes independently, so a slow SSH connection can't stall local updates.
-func monitor(ctx context.Context, names []string, interval time.Duration, titles *codexTitles, animate, display func([]machine)) {
+func monitor(ctx context.Context, names []string, interval time.Duration, opts monitorOptions, display func([]machine, string)) {
 	type update struct {
 		index  int
 		result machine
+		banner string
 	}
 	results := make(chan update)
 	machines := make([]machine, len(names))
 	for i, name := range names {
 		machines[i] = machine{name: name, problem: "connecting"}
 		go func() {
+			// Each host owns its baseline. Resolve optional local metadata
+			// here so slow tmux or disk I/O cannot stall SSH or animation.
+			var previous string
 			for {
-				m := collect(ctx, i, name, titles)
+				m := collect(ctx, i, name, opts.titles)
+				var banner string
+				if opts.notify != nil {
+					alert, next := desktopUpdate(previous, "watch", m)
+					previous = next
+					if alert.count > 0 {
+						banner = opts.notify(alert, m.name, i == 0)
+					}
+				}
 				select {
-				case results <- update{i, m}:
+				case results <- update{i, m, banner}:
 				case <-ctx.Done():
 					return
 				}
@@ -159,7 +177,7 @@ func monitor(ctx context.Context, names []string, interval time.Duration, titles
 	// Serialize title-only frames with table output. The per-host polling
 	// goroutines never wake for an animation frame.
 	var frames <-chan time.Time
-	if animate != nil {
+	if opts.animate != nil {
 		ticker := time.NewTicker(titleFrameInterval)
 		defer ticker.Stop()
 		frames = ticker.C
@@ -169,16 +187,16 @@ func monitor(ctx context.Context, names []string, interval time.Duration, titles
 		select {
 		case <-frames:
 			if slices.ContainsFunc(machines, func(m machine) bool { return hasRun(m.data) }) {
-				animate(machines)
+				opts.animate(machines)
 			}
 		case r := <-results:
 			count++
 			machines[r.index] = r.result
 			if interval > 0 {
-				display(machines)
+				display(machines, r.banner)
 			}
 			if interval == 0 && count == len(names) {
-				display(machines)
+				display(machines, r.banner)
 				return
 			}
 		case <-ctx.Done():

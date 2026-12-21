@@ -88,7 +88,7 @@ echo '{"panes":[{"session":"shared","window":"2.0","pane":"%0","agent":"claude",
 		t.Fatal("redirected output queried local titles")
 	}
 	var ms []machine
-	monitor(ctx, []string{"local", "remote"}, 0, &codexTitles{}, nil, func(result []machine) { ms = result })
+	monitor(ctx, []string{"local", "remote"}, 0, monitorOptions{titles: &codexTitles{}}, func(result []machine, _ string) { ms = result })
 	got := table(ms, reportStyle{terminal: true, width: 100})
 	if !strings.Contains(got, "HOST") || !strings.Contains(got, "remote") || !strings.Contains(got, "shared:2.0") ||
 		strings.Count(got, "窗口 · 修复登录??") != 1 || strings.Contains(got, "spoofed") || strings.ContainsAny(got, "\x1b\a") || strings.Contains(got, id) {

@@ -192,7 +192,7 @@ esac`
 		t.Fatal("unexpected SSH option")
 	}
 	var result string
-	monitor(ctx, []string{"local", "ok", "bad", "broken", "missingSession", "emptySession", "missingWindow", "badWindow"}, 0, nil, nil, func(ms []machine) { result = table(ms, reportStyle{}) })
+	monitor(ctx, []string{"local", "ok", "bad", "broken", "missingSession", "emptySession", "missingWindow", "badWindow"}, 0, monitorOptions{}, func(ms []machine, _ string) { result = table(ms, reportStyle{}) })
 	if !strings.Contains(result, "AI WAIT 1  OFFLINE 6") || strings.ContainsAny(result, "\x1b\a") {
 		t.Fatal(result)
 	}

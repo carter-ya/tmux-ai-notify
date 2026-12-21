@@ -86,7 +86,8 @@
         <code id="command">curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh</code>
         <button hidden type="button" aria-live="polite">复制命令</button>
       </div>
-      <p>首次安装时先勾选 Agent。若出现状态栏点击选项，按 <strong>Y</strong> 开启全局鼠标，按 <strong>Enter</strong> 保留原设置。tmux 3.4–3.6 的兼容模式无法恢复默认鼠标绑定的注释。</p>
+      <p>用 <strong>↑/↓</strong> 移动，<strong>空格</strong> 勾选工具、系统通知和标签页状态，<strong>Enter</strong> 保存。按 Esc 可取消。任务标题默认隐藏。</p>
+      <p>已经安装？再次运行上面的命令，就能修改提醒方式或追加工具。原来的选择会保留。</p>
       <div class="links">
         <a href="./install.sh" download="tmux-notify-install.sh"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg>下载 install.sh</a>
         <a href="https://github.com/carter-ya/tmux-notify/blob/main/pages/install.sh">查看脚本源码</a>
@@ -100,12 +101,7 @@
           <code>curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade</code>
           <button hidden type="button" aria-live="polite">复制升级命令</button>
         </div>
-        <p><strong>升级并开启状态栏 AI 摘要点击</strong>（tmux 3.4 及以上）</p>
-        <div class="command">
-          <code>curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade --mouse on</code>
-          <button hidden type="button" aria-live="polite">复制鼠标升级命令</button>
-        </div>
-        <p>普通升级保留原选择。将上面命令的 <strong>on</strong> 换成 <strong>keep</strong> 可改回由 tmux 自身配置鼠标。</p>
+        <p>普通升级会保留之前的选择。想更改设置，可直接运行 <code>~/.local/bin/tmux-notify install</code>。</p>
         <p><strong>卸载 tmux-notify</strong></p>
         <div class="command">
           <code>curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall</code>

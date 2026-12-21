@@ -29,7 +29,7 @@ var agentNames = []string{"codex", "claude", "agy"}
 var installTabModes = []string{"auto", "dot", "color", "title", "emoji", "off"}
 var codexShellFiles = []string{"zshrc", "bashrc", "bash_profile", "bash_login", "profile"}
 
-func selectAgents(ctx context.Context, request string, installed []string, in io.Reader, out io.Writer) ([]string, error) {
+func selectAgents(ctx context.Context, request string, installed []string, in io.Reader, out io.Writer, menu *installMenu) ([]string, error) {
 	var available []string
 	for _, agent := range agentNames {
 		if _, err := exec.LookPath(agent); err == nil {
@@ -37,13 +37,13 @@ func selectAgents(ctx context.Context, request string, installed []string, in io
 		}
 	}
 	if request == "" {
-		if len(available) == 0 {
+		if len(available) == 0 && (menu == nil || len(installed) == 0) {
 			fmt.Fprintln(out, "未检测到支持的 Agent，未修改配置。")
 			return nil, nil
 		}
 		if fd, ok := pickerTerminal(in, out); ok {
-			selected, err := pickAgents(ctx, fd, out, available, installed)
-			if err == nil && len(selected) == 0 {
+			selected, err := pickAgents(ctx, fd, out, available, installed, menu)
+			if err == nil && len(selected) == 0 && (menu == nil || !menu.confirmed) {
 				fmt.Fprintln(out, "已取消，未修改配置。")
 			}
 			return selected, err
@@ -95,7 +95,8 @@ type manifest struct {
 	Version    int
 	AppVersion string `json:",omitempty"`
 	Tab        string
-	Mouse      bool `json:",omitempty"`
+	Mouse      bool   `json:",omitempty"`
+	Desktop    string `json:",omitempty"`
 	Agents     []string
 	Files      map[string]ownedFile
 	Integrity  string `json:",omitempty"`
@@ -316,6 +317,9 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 			}
 		} else if kind == "snippet" {
 			config := strings.Replace(snippet, "@tn_tab "+defaultTabMode, "@tn_tab "+m.Tab, 1)
+			if m.Desktop != "" {
+				config = strings.Replace(config, "@tn_notify off", "@tn_notify "+m.Desktop, 1)
+			}
 			if m.Mouse {
 				config = strings.Replace(config, "manage_mouse=keep", "manage_mouse=on", 1)
 			}
@@ -387,12 +391,13 @@ func setup(ctx context.Context, args []string) error {
 func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	remove := args[0] == "uninstall"
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
-	var request, mode, mouse string
+	var request, mode, mouse, desktop string
 	var upgrade bool
 	if !remove {
 		flags.BoolVar(&upgrade, "upgrade", false, "仅升级已接入且仍可用的 Agent")
 		flags.StringVar(&request, "agents", "", "逗号分隔的 Agent 名称或 all，省略时在终端勾选")
 		flags.StringVar(&mouse, "mouse", "", "on 开启全局鼠标和状态栏点击（旧版默认绑定的注释无法恢复），keep 沿用 tmux 设置")
+		flags.StringVar(&desktop, "desktop", "", "系统通知：off 关闭，on 显示项目，title 同时显示任务标题")
 		flags.StringVar(&mode, "tab", "", "auto、emoji、color、dot、title、off")
 	}
 	dry := flags.Bool("dry-run", false, "只检查和预览更改")
@@ -410,6 +415,9 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	}
 	if mode != "" && !slices.Contains(installTabModes, mode) {
 		return fmt.Errorf("未知 Tab 模式 %q", mode)
+	}
+	if desktop != "" && desktop != "off" && desktop != "on" && desktop != "title" {
+		return fmt.Errorf("未知系统通知模式 %q，可选 on、title、off", desktop)
 	}
 	if mouse != "" && mouse != "on" && mouse != "keep" {
 		return fmt.Errorf("未知鼠标模式 %q，请使用 --mouse on 或 --mouse keep", mouse)
@@ -452,33 +460,33 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	}
 	var selected []string
 	if !remove {
-		selected, err = selectAgents(ctx, request, m.Agents, in, os.Stdout)
-		if err != nil || len(selected) == 0 {
+		var menu *installMenu
+		if _, ok := pickerTerminal(in, os.Stdout); ok && request == "" && mode == "" && mouse == "" && desktop == "" {
+			info = inspectMouse(ctx)
+			menu = &installMenu{
+				tab: m.Tab, desktop: m.Desktop, mouse: m.Mouse, preview: *dry,
+				offerMouse: m.Mouse || info.needsChoice(), legacyMouse: info.legacy,
+			}
+		} else if *dry {
+			info = inspectMouse(ctx)
+		}
+		selected, err = selectAgents(ctx, request, m.Agents, in, os.Stdout, menu)
+		if err != nil || len(selected) == 0 && (menu == nil || !menu.confirmed) {
 			return err
 		}
 		if _, err := exec.LookPath("tmux"); err != nil {
 			return fmt.Errorf("请先安装 tmux，未修改配置")
 		}
-		switch mouse {
-		case "on":
-			m.Mouse = true
-		case "keep":
-			m.Mouse = false
+		if menu != nil && menu.confirmed {
+			m.Tab, m.Desktop, m.Mouse = menu.tab, menu.desktop, menu.mouse
 		}
-		if *dry {
-			info = inspectMouse(ctx)
-		} else if fd, ok := pickerTerminal(in, os.Stdout); ok && mouse == "" && request == "" && state.old == nil {
-			info = inspectMouse(ctx)
-			if info.needsChoice() {
-				var cancelled bool
-				m.Mouse, cancelled, err = info.ask(ctx, fd, os.Stdout)
-				if err != nil {
-					return err
-				}
-				if cancelled {
-					fmt.Println("已取消，未修改配置。")
-					return nil
-				}
+		if mouse != "" {
+			m.Mouse = mouse == "on"
+		}
+		if desktop != "" {
+			m.Desktop = desktop
+			if desktop == "off" {
+				m.Desktop = ""
 			}
 		}
 		// Another terminal may have installed or removed the files during selection.
@@ -560,6 +568,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	if *dry {
 		printPreview(os.Stdout, home, changes)
 		if !remove {
+			printFeatures(os.Stdout, m)
 			fmt.Println(info.notice(m.Mouse, true))
 		}
 		return nil
@@ -592,7 +601,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		fmt.Printf("tmux-notify 已卸载。若 %s 正在运行，请重启以停止通知。\n", agentList(m.Agents))
 	} else {
 		changed := slices.ContainsFunc(changes, func(c change) bool { return !same(c.old, c.next) })
-		printInstallResult(os.Stdout, m.Agents, selected, previousVersion, state.old != nil, changed, inspectMouse(ctx).notice(m.Mouse, false))
+		printInstallResult(os.Stdout, m, selected, previousVersion, state.old != nil, changed, inspectMouse(ctx).notice(m.Mouse, false))
 	}
 	return nil
 }

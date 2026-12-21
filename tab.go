@@ -182,6 +182,7 @@ func clearTab(ctx context.Context, path string) {
 	if !ttyPattern.MatchString(path) {
 		return
 	}
+	_, _ = tmux(ctx, "set-option", "-gu", desktopKey(path))
 	key := tabKey(path)
 	prev, _ := tmux(ctx, "show-options", "-gqv", key)
 	if len(prev) == 0 {
@@ -258,29 +259,67 @@ func hasRun(s Snapshot) bool {
 	return false
 }
 
-func updateTab(ctx context.Context, c tabClient, all Snapshot, now time.Time) func() {
+type terminalState struct {
+	tab, desktop      string
+	notify, showTitle bool
+	notificationTerm  string
+}
+
+func readTerminalState(ctx context.Context, c tabClient) terminalState {
 	if !ttyPattern.MatchString(c.tty) {
-		return nil
+		return terminalState{}
 	}
-	key := tabKey(c.tty)
-	prev, err := tmux(ctx, "show-options", "-gqv", key)
-	if err != nil {
+	raw, err := tmux(ctx, "display-message", "-p", "-t", c.session+":",
+		"#{"+tabKey(c.tty)+"}\t#{"+desktopKey(c.tty)+"}\t#{@tmux_notify_desktop}\t#{@tmux_notify_desktop_title}\t#{@tn_notify}")
+	fields := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\t")
+	if err != nil || len(fields) != 5 {
+		return terminalState{}
+	}
+	// Manual session settings take precedence over installer defaults.
+	mode := fields[2]
+	if mode == "" && (fields[4] == "on" || fields[4] == "title") {
+		mode = "on"
+	}
+	state := terminalState{tab: fields[0], desktop: fields[1], showTitle: fields[3] == "on" || fields[3] == "" && fields[4] == "title"}
+	switch mode {
+	case "on":
+		state.notify, state.notificationTerm = true, c.terminal
+	case "iterm", "warp", "osc9":
+		state.notify, state.notificationTerm = true, fields[2]
+	}
+	return state
+}
+
+func updateTerminal(ctx context.Context, c tabClient, prev terminalState, all Snapshot, now time.Time) func() {
+	if !ttyPattern.MatchString(c.tty) {
 		return nil
 	}
 	host, _ := os.Hostname()
 	host = strings.Split(host, ".")[0]
-	data, next := tabUpdate(string(prev), c, all, host, now)
-	if data == "" {
-		return nil
+	data, next := tabUpdate(prev.tab, c, all, host, now)
+	var alert desktopAlert
+	var record string
+	if prev.notify {
+		alert, record = desktopUpdate(prev.desktop, c.pid, machine{data: all})
+	}
+	if alert.count == 0 {
+		// Silent baselines and cleanup don't depend on a terminal write.
+		claimDesktop(ctx, c, prev.desktop, record)
+		if data == "" {
+			return nil
+		}
 	}
 	tty, err := openTTY(c.tty)
 	if err != nil {
 		return nil
 	}
-	if _, err := tty.WriteString(data); err != nil {
+	// Open first so an unavailable tty never consumes a pending alert.
+	banner := alert.sequence(ctx, host, prev.notificationTerm, true, prev.showTitle)
+	if !writeSignals(ctx, tty, c, prev.desktop, record, data, banner) || data == "" {
 		tty.Close()
 		return nil
 	}
+	key := tabKey(c.tty)
 	if next == "" {
 		_, _ = tmux(ctx, "set-option", "-gu", key)
 	} else {
@@ -383,8 +422,9 @@ func clientStatus(ctx context.Context, pid string, now time.Time) (Snapshot, fun
 		if c.pid != pid {
 			continue
 		}
-		if !ttyPattern.MatchString(c.tty) || tabMode(c.mode, c.terminal) == "off" {
-			updateTab(ctx, c, Snapshot{}, now)
+		prev := readTerminalState(ctx, c)
+		if !ttyPattern.MatchString(c.tty) || !prev.notify && tabMode(c.mode, c.terminal) == "off" {
+			updateTerminal(ctx, c, prev, Snapshot{}, now)
 			s, err := localSession(ctx, c.session)
 			if err == nil {
 				observeDone(ctx, c, s, time.Now())
@@ -395,7 +435,7 @@ func clientStatus(ctx context.Context, pid string, now time.Time) (Snapshot, fun
 		if err != nil {
 			return Snapshot{}, nil, err
 		}
-		return s, updateTab(ctx, c, all, now), nil
+		return s, updateTerminal(ctx, c, prev, all, now), nil
 	}
 	return Snapshot{}, nil, fmt.Errorf("tmux client %q has no attached session", pid)
 }

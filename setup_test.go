@@ -73,7 +73,7 @@ func TestAgentSelection(t *testing.T) {
 		{"all", "", []string{"codex", "agy"}},
 		{"claude,codex,codex", "", []string{"codex"}},
 	} {
-		got, err := selectAgents(context.Background(), tc.request, nil, strings.NewReader(tc.input), io.Discard)
+		got, err := selectAgents(context.Background(), tc.request, nil, strings.NewReader(tc.input), io.Discard, nil)
 		if err != nil || !slices.Equal(got, tc.want) {
 			t.Fatalf("%v: %v %v", tc, got, err)
 		}

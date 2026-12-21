@@ -159,6 +159,7 @@ func unload(ctx context.Context) {
 	}
 	_, _ = tmux(ctx, "set-option", "-gu", "@tn_detach")
 	_, _ = tmux(ctx, "set-option", "-gu", "@tn_tab")
+	_, _ = tmux(ctx, "set-option", "-gu", "@tn_notify")
 	_, _ = tmux(ctx, "set-option", "-gu", "@tn_auto_read")
 	for _, name := range focusHookNames {
 		key, saved := name+"[73462]", "@tn_hook_"+name

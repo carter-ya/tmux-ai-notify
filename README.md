@@ -28,7 +28,30 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
 
 [安装页面](https://carter-ya.github.io/tmux-notify/) · [下载安装脚本](https://carter-ya.github.io/tmux-notify/install.sh) · [查看脚本源码](pages/install.sh)
 
-脚本会下载并校验最新稳定版。用 ↑/↓ 移动，空格勾选，Enter 确认。首次交互安装会检测 tmux 版本。若提示开启状态栏点击，按 **Y** 启用全局鼠标，按 **Enter** 保留原设置，按 **Esc** 取消整个安装。Agent 全选不影响鼠标选项。安装后在 tmux 中重启选中的工具。使用 Codex 时，**新开一个 tmux 窗格，直接输入 `codex`**，再用 `/hooks` 核对并信任 tmux-notify 的命令。
+脚本会下载并校验最新稳定版，随后打开选择页。**首次安装和修改设置都用同一条命令。** 源码用户在项目目录运行 `./install.sh` 即可。
+
+```text
+  tmux-notify   选择安装内容
+  已包含 tmux 状态栏和快捷面板（前缀键 + N）
+
+  接入工具   A 全选 / 清空
+  [x] Codex CLI
+  [x] Claude Code
+  [ ] Antigravity (agy)
+
+  提醒与操作
+> [x] 系统通知                          等待输入、失败或完成时提醒
+  [ ]   通知中显示任务标题              可能会显示在锁屏上
+  [x] 标签页状态 · 彩色圆点和数量       ←/→ 切换样式
+  [ ] 点击状态栏打开面板                会启用全局鼠标
+
+  等待输入、出错或完成时，由 iTerm2 或 Warp 提醒你。
+  ↑/↓ 移动   空格勾选   Enter 安装   Esc 取消
+```
+
+1. **选择工具**。用 ↑/↓ 移动，空格勾选。首次至少选一个工具。按 A 只全选或清空工具。
+2. **选择提醒方式**。上图演示了勾选系统通知后的界面。首次默认只开启标签页状态。选中任务标题会同时开启系统通知，关闭系统通知会一并隐藏标题。点击状态栏选项仅在需要设置鼠标时出现。
+3. **按 Enter 安装**。按 Esc 或 Ctrl+C 取消，不写入文件。安装后在 tmux 中重启选中的工具。使用 Codex 时，**新开一个 tmux 窗格，直接输入 `codex`**，再用 `/hooks` 核对并信任 tmux-notify 的命令。
 
 程序装在 `~/.local/bin/tmux-notify`，在任意目录运行 `~/.local/bin/tmux-notify list` 即可查看状态。下载的临时文件会自动清理。**升级和卸载都可以在任意目录运行，无需源码或原安装包。**
 
@@ -38,15 +61,7 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
 curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade
 ```
 
-**已安装，想点击状态栏的 AI 摘要打开面板？**
-
-在运行 tmux 的那台机器上执行以下命令。需要 tmux 3.4 及以上。开启全局鼠标会影响滚轮和文本选择。tmux 3.4–3.6 无法恢复默认鼠标绑定的注释，手动添加过注释时请保留原设置。
-
-```sh
-curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade --mouse on
-```
-
-普通升级保留原选择。将 `--mouse on` 换成 `--mouse keep` 可改回由 tmux 自身配置鼠标。
+普通升级保留已有设置。想修改提醒方式或追加工具，直接[重新打开选择页](#修改设置或追加工具)。
 
 **卸载**
 
@@ -80,7 +95,7 @@ sh tmux-notify-install.sh
 
 手动下载时，可用 `shasum -a 256 文件名`（macOS）或 `sha256sum 文件名`（Linux）与 `SHA256SUMS` 中对应行核对，一致后再解压。
 
-**macOS** 解压后双击 **安装.command**，勾选要接入的 Agent。卸载双击 **卸载.command**。发布包未做 Apple 开发者签名和公证，系统可能会阻止直接打开。
+**macOS** 解压后双击 **安装.command**，勾选要接入的工具和提醒方式。卸载双击 **卸载.command**。发布包未做 Apple 开发者签名和公证，系统可能会阻止直接打开。
 
 **Linux 或终端用户** 在解压目录或源码根目录执行以下命令。
 
@@ -88,31 +103,17 @@ sh tmux-notify-install.sh
 ./install.sh
 ```
 
-用 **↑/↓** 移动，**空格** 勾选或取消勾选，**A** 全选或清空，**Enter** 确认。默认不勾选任何项。空选回车、Esc 或 Ctrl+C 均取消安装。只显示 PATH 中可执行的 CLI，检测时不会启动 Agent。
+安装器只列出已安装并可从终端运行的工具，检测时不会启动它们。选择期间如果另一个终端更改了安装记录，本次安装会停止，重新打开即可。
 
-复选框只接受按键操作。要按名称指定 Agent，请在终端运行 `./install.sh --agents codex,claude`。如果选择期间另一个终端更新或删除了安装记录，本次安装会停止。重新运行安装器即可按最新状态选择。
+### 修改设置或追加工具
 
-### 以后追加 Agent
-
-装好新的 CLI 后，在同一台机器上运行以下命令。也可以再次双击 **安装.command** 或运行 `./install.sh`。
+在任意目录运行下面的命令，也可以再次双击 **安装.command** 或运行 `./install.sh`。
 
 ```sh
 ~/.local/bin/tmux-notify install
 ```
 
-例如已经接入 Codex，后来安装了 Claude Code 和 agy，勾选 Claude Code 后会看到以下内容。
-
-```text
-已接入并保留  Codex CLI
-选择要新增的 Agent
-  ↑/↓ 移动   空格勾选   A 全选/清空
-  Enter 确认   Esc 取消
-
-> [x] Claude Code
-  [ ] Antigravity (agy)
-```
-
-确认后会保留 Codex 和原来的 Tab 模式，只新增 Claude Code，agy 的配置保持原样。没有新增 CLI 时，可以勾选已有接入进行更新。要缩小接入范围，先卸载再重新选择。
+选择页显示已接入并保留的工具，以及可以新增的工具。原来的提醒设置会自动带入。**只想改提醒方式时，不用重新勾选工具**，调整后按 Enter 保存。要移除已接入的工具，先卸载再重新选择。
 
 ### 查看版本和手动升级
 
@@ -148,6 +149,7 @@ source-file -q ~/.local/share/tmux-notify/tmux.conf
 也可以一次指定接入范围和显示方式。
 
 ```sh
+./install.sh --agents codex --desktop on
 ./install.sh --agents codex --tab dot
 ./install.sh --agents codex --mouse on
 ./install.sh --agents codex,claude --tab color --dry-run
@@ -155,6 +157,7 @@ source-file -q ~/.local/share/tmux-notify/tmux.conf
 ```
 
 - 未找到的命令会跳过。没有可接入的 Agent 时不安装、不创建配置。只在显式选择的 Agent 配置中合并 hooks，保留其他处理器。
+- `--desktop on` 开启系统通知，`--desktop title` 同时显示任务标题，`--desktop off` 关闭通知。
 - 脚本也能追加接入，例如 `~/.local/bin/tmux-notify install --agents agy`。只有显式指定 `--tab` 才会变更原来的 Tab 模式。
 - 重新启动选中的 CLI。**Codex 要求在 `/hooks` 中审核并信任新增命令**。安装程序不会代为授信。已有 tmux 服务会尝试立即加载当前实例，新服务从配置文件自动加载。
 - `--dry-run` 按用途列出预计创建、修改或删除的文件。安装记录和原文件备份保存在 `~/.local/share/tmux-notify/install.json`，权限为 0600，可能含原配置中的敏感值，请勿分享。卸载前请保留该文件。
@@ -206,7 +209,7 @@ Codex 自动审批或[等待后台命令](https://github.com/openai/codex/blob/r
 - **快捷键帮助** 在列表中按 `?` 查看所有快捷键。弹窗较矮时可用 ↑/↓ 滚动。再按 `?` 或 Esc 返回列表，按 q 或 Ctrl+C 关闭弹窗。
 - **标记已读** 弹窗顶部会提示 `r 标记已读 (仅 DONE)`。选中 `DONE` 行，按小写 `r` 将本轮结果标为已读。等待交互和失败的提醒会保留。
 - **修改窗口名** 时，选中一行按大写 `R`，输入新名称，Backspace 删除末尾字符，Ctrl+U 清空，Enter 保存，Esc 取消。Delete、方向键和功能键不会写入名称。同一窗口的分屏共用窗口名，手动命名会关闭该窗口的自动重命名。要单独修改 Codex 会话名，可在对应的 Codex 中输入 `/rename 新名称`。
-- **鼠标操作** 弹窗自己接收鼠标事件。要左键点击状态栏的 AI 摘要打开弹窗，还需开启 tmux 鼠标并绑定摘要。v0.2.5 起可运行 `~/.local/bin/tmux-notify install --upgrade --mouse on`，无需手改配置。非交互安装、追加 Agent 和普通升级不会询问鼠标设置。使用 `--mouse keep` 或卸载时，安装器会尝试恢复由它开启的全局开关，保留会话自己的设置。
+- **鼠标操作** 弹窗自己接收鼠标事件。要左键点击状态栏的 AI 摘要打开弹窗，还需开启 tmux 鼠标并绑定摘要。在安装器中勾选「点击状态栏打开面板」会启用全局鼠标，影响滚轮和文本选择。取消勾选或卸载时，安装器会尝试恢复由它开启的全局开关，保留会话自己的设置。
 - **tmux 3.4–3.6** 需要兼容模式。选择开启后仅替换 `MouseDown1Status` 的默认命令，保留点击窗口名切换窗口的功能。旧版无法可靠读取和恢复默认命令上的注释。已有的 `set -g @tmux_notify_legacy_mouse on` 仍然有效。
 - **tmux 3.7 及以上** 使用专用的 `MouseDown1Control6`，如果已经启用鼠标且专用键可用，默认就能点击。自定义命令占用所需绑定时，插件保留原命令。可用前缀键 + 大写 N 打开面板。
 - tmux 状态栏按当前 session 汇总所有窗口。`AI ? 7` 表示检测到 7 个尚未识别状态的 AI 窗格，可用 `~/.local/bin/tmux-notify list` 查看说明。在全局 status-right 前添加摘要，设置全局刷新间隔为两秒、右侧宽度至少 80。已有会话局部覆盖时保留该会话的设置，因此自定义 status-right 的会话可能不会显示摘要。
@@ -232,6 +235,37 @@ set -g @tmux_notify_done_timeout 10
 自动已读依赖状态栏和终端焦点报告。启用时插件会打开 tmux 服务的 `focus-events`。将时长设为 `0` 并重新加载配置后，插件会移除仍由它管理的焦点钩子、清空计时记录，并像卸载时一样尝试恢复 `focus-events` 原值。已有的已读标记会保留。
 
 已连接的客户端可能需要先分离再重新连接。第一次连接后可切到别的 Tab 再切回来。未收到终端焦点事件时保留提醒，可按前缀键 + 大写 N，再按 `r`。如果其他客户端已经确认了更新的结果，旧面板中的 `r` 会跳过本次标记。如果 Codex 仅显示完成标题，未匹配到对应的 Stop 事件，程序会保留提醒，请检查 `/hooks`。
+
+### iTerm2 和 Warp 系统通知
+
+在[安装选择页](#修改设置或追加工具)勾选 **系统通知**，按 Enter 保存，并允许终端发送通知。无需编辑配置文件。即使关闭标签页状态，通知仍会随 tmux 状态栏刷新。通过 SSH 使用 tmux 时，请在远端安装，由本地终端显示通知。
+
+通知用 🟠 表示等待确认或输入，🔴 表示执行失败，🟢 表示已完成。默认显示项目目录名、主机名和会话位置。勾选 **通知中显示任务标题** 还可看到具体任务。开启前请留意，标题可能包含敏感信息并显示在锁屏上。
+
+例如，开启任务标题后，[iTerm2](https://iterm2.com/documentation-escape-codes.html) 可通过 OSC 1337 分别显示标题、副标题和正文。
+
+> 🟠 **Codex · 等待你确认或输入**<br>
+> 订单服务 · 校验支付接口<br>
+> 🖥 dev-box › api:1.0
+
+[Warp](https://docs.warp.dev/terminal/more-features/notifications/) 使用 OSC 777，把项目和位置放在同一段正文里。具体排版取决于系统。无法识别终端时使用 OSC 9 单行通知。若 SSH 未传递终端类型，可在远端执行 `tmux set -g @tmux_notify_desktop iterm` 或将 `iterm` 换成 `warp`。旧版本终端可选 `osc9`。手动设置优先于安装选择，执行 `tmux set -gu @tmux_notify_desktop` 即可恢复由安装器管理。
+
+项目名取自窗格当前目录的最后一级。任务标题取自窗格标题或 Codex 本机名称索引。若窗格已退出、前台程序与采集时的工具不符，或 tmux 查询超时，通知仅显示工具、状态和位置。
+
+首次刷新不补发已有提醒。之后，每个已连接的普通终端客户端独立监控该 tmux 服务的所有会话。一次刷新有多条新提醒时合并为一条，优先显示等待输入的窗格，并在标题中注明总数。状态在两次刷新之间短暂出现时可能漏报。
+
+如果有多个 Tab 连接同一个服务，想只收到一份通知，可在安装器中关闭系统通知，在 **tmux 外** 的一个终端 Tab 中运行 `~/.local/bin/tmux-notify watch -notify`。也可以[同时监控多台机器](#本机汇总多台机器)。
+
+**测试终端权限**。在 tmux 外执行以下命令，随后切换到其他应用。
+
+```sh
+sleep 3 && printf '\033]9;tmux-notify 测试通知\007'
+```
+
+如果没有弹出通知，先在系统设置中允许终端发送通知，再检查终端设置。
+
+- [iTerm2](https://iterm2.com/documentation-preferences-profiles-terminal.html) 在 Profiles → Terminal 打开 Notification Center alerts，并检查 Filter Alerts 是否抑制了当前会话的通知。
+- [Warp](https://docs.warp.dev/terminal/more-features/notifications/) 在 Settings → Features → Session 启用 Notifications。请使用支持 OSC 9 的版本。
 
 ### Tab 状态
 
@@ -263,7 +297,7 @@ set -g @tmux_notify_done_timeout 10
 
 **预览 Emoji 标题**
 
-在源码或安装包目录中，用本机 iTerm2 的新标签页运行 `./examples/iterm-tab-preview.sh emoji`，切到其他标签页观察后台输出。可在 tmux 内执行 `tmux set -g @tn_tab emoji` 临时试用。普通升级会保留原模式，包括旧版的 `auto`。要长期切换，运行 `~/.local/bin/tmux-notify install --upgrade --tab emoji`。
+在源码或安装包目录中，用本机 iTerm2 的新标签页运行 `./examples/iterm-tab-preview.sh emoji`，切到其他标签页观察后台输出。可在 tmux 内执行 `tmux set -g @tn_tab emoji` 临时试用。普通升级会保留原模式，包括旧版的 `auto`。要长期切换，在安装选择页移到「标签页状态」，按 ←/→ 选择样式后保存。
 
 **看不到标题时**
 
@@ -328,6 +362,14 @@ WAIT 表示可能需要审批或回答问题，RUN 表示执行中，DONE 表示
 ```
 
 该选项发送 OSC 0，只更新正在运行 watch 的终端页。退出时发送空标题，实际恢复行为取决于终端设置。即使终端不显示动态标题，列表依然可用。
+
+在 tmux 外加 `-notify` 可通过当前终端发送[系统通知](#iterm2-和-warp-系统通知)，可与 `-title` 或 `-tab` 一起使用。换成 `-notify-title` 可在通知中附带本机任务标题。SSH 快照不含项目目录和任务标题，所以远端只显示 Agent、状态和位置。每台主机首次查询成功时只记录状态。远端快照没有完成事件编号，连续两次查询均为 DONE 时只视为一次完成。
+
+`watch` 检测到 [iTerm2 3.5.0](https://iterm2.com/downloads.html) 或更新版本时使用富通知。若版本更早或无法识别，则自动发送 OSC 9 单行通知。
+
+```sh
+~/.local/bin/tmux-notify watch -notify dev-box build-box
+```
 
 ## 数据和测试
 

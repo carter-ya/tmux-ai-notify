@@ -47,7 +47,7 @@ func (m manifest) checksum() string {
 func (m manifest) validate(paths map[string]string) error {
 	switch m.Version {
 	case 1:
-		if m.Integrity != "" || m.AppVersion != "" || m.Mouse {
+		if m.Integrity != "" || m.AppVersion != "" || m.Mouse || m.Desktop != "" {
 			return fmt.Errorf("安装记录版本不一致")
 		}
 	case 2:
@@ -56,6 +56,9 @@ func (m manifest) validate(paths map[string]string) error {
 		}
 	default:
 		return fmt.Errorf("未知安装记录版本")
+	}
+	if m.Desktop != "" && m.Desktop != "on" && m.Desktop != "title" {
+		return fmt.Errorf("无效的系统通知设置")
 	}
 	if !slices.Contains(installTabModes, m.Tab) || len(m.Agents) == 0 {
 		return fmt.Errorf("缺少有效的显示模式或 Agent 列表")

@@ -15,8 +15,9 @@ download() {
 main() {
     case "${1:-}" in
         -h|--help)
-            echo 'sh install.sh [--agents codex,claude,agy|all] [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--dry-run]'
-            echo 'sh install.sh --upgrade [--mouse on|keep] [--dry-run]'
+            echo '直接运行 sh install.sh，勾选要接入的工具和提醒方式。再次运行可修改设置。'
+            echo 'sh install.sh [--agents codex,claude,agy|all] [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off] [--dry-run]'
+            echo 'sh install.sh --upgrade [--mouse on|keep] [--desktop on|title|off] [--dry-run]'
             echo '--mouse on 开启全局鼠标和 AI 摘要点击，tmux 3.4–3.6 无法恢复默认绑定的注释。keep 沿用 tmux 设置。'
             echo 'sh install.sh --uninstall [--dry-run]'
             return ;;

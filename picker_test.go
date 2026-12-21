@@ -47,7 +47,7 @@ func TestPickerKeys(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			var out strings.Builder
-			got, err := runPicker(ctx, int(r.Fd()), &out, agentNames, tc.installed)
+			got, err := runPicker(ctx, int(r.Fd()), &out, agentNames, tc.installed, nil)
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Fatalf("got %v, %v, want %v", got, err, tc.want)
 			}

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"golang.org/x/term"
 )
 
 var agentLabels = map[string]string{
@@ -57,7 +59,12 @@ func printPreview(out io.Writer, home string, changes []change) {
 	}
 }
 
-func printInstallResult(out io.Writer, agents, selected []string, previous string, installed, changed bool, mouse string) {
+func printFeatures(out io.Writer, m manifest) {
+	desktop := map[string]string{"": "关闭", "on": "显示项目名", "title": "显示项目名和任务标题"}
+	fmt.Fprintf(out, "标签页状态  %s\n系统通知  %s\n", tabLabels[m.Tab], desktop[m.Desktop])
+}
+
+func printInstallResult(out io.Writer, m manifest, selected []string, previous string, installed, changed bool, mouse string) {
 	switch {
 	case !installed:
 		fmt.Fprintf(out, "\ntmux-notify %s 安装完成\n", appVersion)
@@ -68,22 +75,29 @@ func printInstallResult(out io.Writer, agents, selected []string, previous strin
 	default:
 		fmt.Fprintf(out, "\ntmux-notify %s 更新完成\n", appVersion)
 	}
-	fmt.Fprintf(out, "已接入  %s\n", agentList(agents))
-	fmt.Fprintln(out, "程序位置  ~/.local/bin/tmux-notify")
+	fmt.Fprintf(out, "已接入  %s\n", agentList(m.Agents))
+	printFeatures(out, m)
 	fmt.Fprintln(out, mouse)
-	if changed {
-		if slices.Equal(agents, selected) {
+	if m.Desktop != "" {
+		fmt.Fprintln(out, "请允许 iTerm2 或 Warp 发送系统通知。")
+	}
+	if changed && len(selected) > 0 {
+		if slices.Equal(m.Agents, selected) {
 			fmt.Fprintln(out, "\n请在 tmux 中重新启动上述工具。")
 		} else {
 			fmt.Fprintf(out, "\n请在 tmux 中重新启动 %s。\n", agentList(selected))
 		}
 		if slices.Contains(selected, "codex") {
-			fmt.Fprintln(out, "使用 Zsh 或 Bash 时，在 tmux 新窗格里直接输入 codex。普通终端的标题配置保持不变。")
+			fmt.Fprintln(out, "在 tmux 新窗格中启动 codex。")
 			fmt.Fprintln(out, "在 Codex 中输入 /hooks，核对并信任 tmux-notify 的命令。")
 		}
 	}
-	fmt.Fprintln(out, "\n查看当前状态")
-	fmt.Fprintln(out, "  ~/.local/bin/tmux-notify list")
+	fmt.Fprintln(out, "\n在 tmux 中按前缀键 + 大写 N 打开面板。")
+	fmt.Fprintln(out, "修改设置  ~/.local/bin/tmux-notify install")
+	fmt.Fprintln(out, "查看状态  ~/.local/bin/tmux-notify list")
+	if f, ok := out.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		return
+	}
 	fmt.Fprintln(out, "\n一键卸载（可在任意目录运行，无需源码）")
 	fmt.Fprintln(out, "  curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall")
 	if os.Getenv("TMUX_NOTIFY_INSTALL_SOURCE") == "local" {

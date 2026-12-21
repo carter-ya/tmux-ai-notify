@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 )
@@ -46,47 +45,9 @@ func (info mouseInfo) needsChoice() bool {
 	return info.supported && (!info.enabled || info.legacy && !info.opted && !info.linked)
 }
 
-func (info mouseInfo) ask(ctx context.Context, fd int, out io.Writer) (on, cancelled bool, err error) {
-	fmt.Fprintf(out, "\ntmux %s · 点击状态栏 AI 摘要打开面板\n", info.version)
-	fmt.Fprintln(out, "开启后会启用 tmux 全局鼠标，影响滚轮和文本选择。")
-	if info.legacy {
-		fmt.Fprintln(out, "兼容模式只接管默认的 MouseDown1Status 命令。若给它加过注释，请保留原设置，旧版 tmux 无法恢复注释。")
-	}
-	err = withPicker(fd, out, func() error {
-		if _, err := fmt.Fprint(out, "Y 开启 · Enter 保留原设置 · Esc 取消安装  "); err != nil {
-			return err
-		}
-		for {
-			key, err := pickerKey(ctx, fd)
-			if err != nil {
-				return err
-			}
-			switch key {
-			case "y", "Y":
-				on = true
-			case "\r", "\n", "n", "N":
-			case "\x1b", "\x03", "\x04":
-				cancelled = true
-			default:
-				continue
-			}
-			switch {
-			case on:
-				fmt.Fprint(out, "开启\r\n")
-			case cancelled:
-				fmt.Fprint(out, "\r\n")
-			default:
-				fmt.Fprint(out, "保留原设置\r\n")
-			}
-			return nil
-		}
-	})
-	return
-}
-
 func (info mouseInfo) notice(manage, preview bool) string {
 	const fallback = "可用前缀键 + 大写 N 打开面板。"
-	const enable = "\n  如需开启，运行 ~/.local/bin/tmux-notify install --upgrade --mouse on"
+	const enable = "\n  可重新运行安装器，勾选「点击状态栏打开面板」。"
 	prefix := fmt.Sprintf("tmux %s · 状态栏点击  ", info.version)
 	switch {
 	case info.version == "":

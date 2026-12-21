@@ -105,12 +105,12 @@ printf '%%1\t0\tagy\tagy:run:agy\t0.0\tdev\t-\n'
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	frames, draws := 0, 0
-	monitor(ctx, []string{"dev"}, 10*time.Second, nil, func(ms []machine) {
+	monitor(ctx, []string{"dev"}, 10*time.Second, monitorOptions{animate: func(ms []machine) {
 		frames++
 		if frames == 2 {
 			cancel()
 		}
-	}, func(ms []machine) { draws++ })
+	}}, func(ms []machine, _ string) { draws++ })
 	if frames != 2 || draws != 1 || get(t, filepath.Join(dir, "polls")) != "poll\n" {
 		t.Fatalf("got %d frames and %d table draws", frames, draws)
 	}

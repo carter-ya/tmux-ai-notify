@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -26,26 +25,14 @@ func pickerTerminal(in io.Reader, out io.Writer) (int, bool) {
 		(width == 0 || width >= 30) && (height == 0 || height >= 8)
 }
 
-func pickerOptions(available, installed []string) (string, []string) {
-	if len(installed) == 0 {
-		return "选择要接入的 Agent", available
-	}
-	var added []string
-	for _, name := range available {
-		if !slices.Contains(installed, name) {
-			added = append(added, name)
-		}
-	}
-	if len(added) > 0 {
-		return "选择要新增的 Agent", added
-	}
-	return "没有新增 CLI，可勾选更新已有接入", available
-}
-
-func pickAgents(ctx context.Context, fd int, out io.Writer, available, installed []string) (selected []string, err error) {
+func pickAgents(ctx context.Context, fd int, out io.Writer, available, installed []string, menu *installMenu) (selected []string, err error) {
 	err = withPicker(fd, out, func() error {
 		var pickErr error
-		selected, pickErr = runPicker(ctx, fd, out, available, installed)
+		if _, err := io.WriteString(out, "\x1b[?1049h\x1b[?25l"); err != nil {
+			return err
+		}
+		defer io.WriteString(out, "\x1b[?25h\x1b[?1049l")
+		selected, pickErr = runPicker(ctx, fd, out, available, installed, menu)
 		return pickErr
 	})
 	return selected, err
@@ -70,20 +57,26 @@ func withPicker(fd int, out io.Writer, run func() error) (err error) {
 
 const pasteStart, pasteEnd = "\x1b[200~", "\x1b[201~"
 
-func runPicker(ctx context.Context, fd int, out io.Writer, available, installed []string) ([]string, error) {
-	if len(installed) != 0 {
-		fmt.Fprintf(out, "已接入并保留  %s\r\n", agentList(installed))
+func runPicker(ctx context.Context, fd int, out io.Writer, available, installed []string, menu *installMenu) ([]string, error) {
+	var options []string
+	for _, name := range available {
+		if !slices.Contains(installed, name) {
+			options = append(options, name)
+		}
 	}
-	title, options := pickerOptions(available, installed)
-	fmt.Fprintf(out, "%s\r\n  ↑/↓ 移动   空格勾选   A 全选/清空\r\n  Enter 确认   Esc 取消\r\n\r\n", title)
+	if menu == nil && len(options) == 0 {
+		options = available
+	}
 	checked := make([]bool, len(options))
 	cursor := 0
 	var beforeAll []bool
 	rejected := false
-	if _, err := io.WriteString(out, pickerRows(options, checked, cursor)); err != nil {
-		return nil, err
-	}
+	hint := ""
 	for {
+		rows := menu.rows(options, checked)
+		if _, err := io.WriteString(out, menu.render(fd, installed, rows, cursor, hint)); err != nil {
+			return nil, err
+		}
 		key, err := pickerKey(ctx, fd)
 		if err != nil {
 			return nil, err
@@ -99,14 +92,26 @@ func runPicker(ctx context.Context, fd int, out io.Writer, available, installed 
 		previous := beforeAll
 		beforeAll = nil
 		rejected = false
-		hint := ""
+		hint = ""
 		switch key {
 		case "\x1b[A", "\x1bOA", "k":
-			cursor = (cursor + len(options) - 1) % len(options)
+			cursor = (cursor + len(rows) - 1) % len(rows)
 		case "\x1b[B", "\x1bOB", "j":
-			cursor = (cursor + 1) % len(options)
+			cursor = (cursor + 1) % len(rows)
 		case " ":
-			checked[cursor] = !checked[cursor]
+			if cursor < len(options) {
+				checked[cursor] = !checked[cursor]
+			} else {
+				menu.toggle(rows[cursor].key, 0)
+			}
+		case "\x1b[D", "\x1bOD", "\x1b[C", "\x1bOC":
+			if rows[cursor].key == "tab" {
+				step := 1
+				if strings.HasSuffix(key, "D") {
+					step = -1
+				}
+				menu.toggle("tab", step)
+			}
 		case "a", "A", "\x01":
 			beforeAll = slices.Clone(checked)
 			all := slices.Contains(checked, false)
@@ -120,6 +125,14 @@ func runPicker(ctx context.Context, fd int, out io.Writer, available, installed 
 					selected = append(selected, name)
 				}
 			}
+			if menu != nil {
+				if len(selected) == 0 && len(installed) == 0 {
+					cursor = 0
+					hint = "请先勾选至少一个工具，或按 Esc 取消。"
+					continue
+				}
+				menu.confirmed = true
+			}
 			return selected, nil
 		default:
 			// Undo an accidental select-all at the start of a name like "agy".
@@ -129,25 +142,7 @@ func runPicker(ctx context.Context, fd int, out io.Writer, available, installed 
 			rejected = true
 			hint = "按 ↑/↓ 继续，Esc 取消"
 		}
-		if _, err = fmt.Fprintf(out, "\x1b[%dA\r\x1b[2K%s\r\n%s", len(options)+1, hint, pickerRows(options, checked, cursor)); err != nil {
-			return nil, err
-		}
 	}
-}
-
-func pickerRows(options []string, checked []bool, cursor int) string {
-	var rows strings.Builder
-	for i, name := range options {
-		pointer, box := " ", "[ ]"
-		if i == cursor {
-			pointer = ">"
-		}
-		if checked[i] {
-			box = "[x]"
-		}
-		fmt.Fprintf(&rows, "\r\x1b[2K%s %s %s\r\n", pointer, box, agentLabels[name])
-	}
-	return rows.String()
 }
 
 // Poll so a signal can cancel an idle prompt and restore terminal settings.
