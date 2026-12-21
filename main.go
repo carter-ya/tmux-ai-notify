@@ -222,7 +222,7 @@ func dashboard(ctx context.Context, args []string) (err error) {
 	if title {
 		lastTitle := ""
 		animate = func(ms []machine) {
-			data := tabSequence(titleMode, tabSignal(ms), watchTitle(ms, statusFrame(time.Now())))
+			data := tabSequence(titleMode, titleSignal(titleMode, ms), watchTitle(ms, statusFrame(time.Now())))
 			if data != lastTitle {
 				fmt.Print(data)
 				lastTitle = data

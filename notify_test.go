@@ -62,6 +62,39 @@ func TestSharedCodex(t *testing.T) {
 	}
 }
 
+func TestCodexBackgroundTerminal(t *testing.T) {
+	isolated(t)
+	const id = "11111111-1111-7111-8111-111110000000"
+	const title = "Waiting | 11111111-1111-7111-8111-11111..."
+	for _, status := range []string{"Waiting", "Waiting for background terminal", title, "⠇ " + title, "⠋ Working"} {
+		if got := codexState(status); got != "run" {
+			t.Errorf("%s: got %s, want run", status, got)
+		}
+	}
+	for _, step := range []struct{ event, tool, want string }{
+		{"PreToolUse", "Bash", "⠋1"},
+		{"PermissionRequest", "Bash", "!1"},
+		{"PostToolUse", "Bash", "⠋1"},
+		{"PreToolUse", "request_user_input", "!1"},
+		{"PostToolUse", "request_user_input", "⠋1"},
+	} {
+		input := `{"session_id":"` + id + `","hook_event_name":"` + step.event + `","tool_name":"` + step.tool + `"}`
+		if err := hook("codex", strings.NewReader(input)); err != nil {
+			t.Fatal(err)
+		}
+		s := Snapshot{Panes: parsePanes("%1\t0\tcodex\t\t1.0\tai\t" + title)}
+		if got := tabSummary([]machine{{data: s}}, 0); got != step.want {
+			t.Errorf("%s %s: got %q, want %q", step.event, step.tool, got, step.want)
+		}
+	}
+	for _, status := range []string{"Waiting for input", "Waiting for approval", "Needs input",
+		"Action Required", "[ ! ] Action Required", "[ . ] Action Required", "  .   Action Required"} {
+		if got := codexState(status + " | " + id); got != "wait" {
+			t.Errorf("%s: got %s, want wait", status, got)
+		}
+	}
+}
+
 func TestEvents(t *testing.T) {
 	for _, tc := range []struct {
 		h    hookInput
@@ -254,7 +287,22 @@ func TestTmux(t *testing.T) {
 				assertState(want)
 			}
 		case "codex":
+			if _, err = tmux(ctx, "select-pane", "-t", "%0", "-T", "Waiting | 11111111-1111-7111-8111-11111..."); err != nil {
+				t.Fatal(err)
+			}
+			assertState("run")
+			for _, prefix := range []string{"[ ! ] Action Required", "[ . ] Action Required", "⠙ Working"} {
+				if _, err = tmux(ctx, "select-pane", "-t", "%0", "-T", prefix+" | 11111111-1111-7111-8111-11111..."); err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(prefix, "Action Required") {
+					assertState("wait")
+				} else {
+					assertState("run")
+				}
+			}
 			send("codex", `{"hook_event_name":"PermissionRequest","session_id":"11111111-1111-7111-8111-111110000000"}`)
+			assertState("wait")
 			for _, suffix := range []string{"...", "…"} {
 				if _, err = tmux(ctx, "select-pane", "-t", "%0", "-T", "Thinking | 11111111-1111-7111-8111-11111"+suffix); err != nil {
 					t.Fatal(err)

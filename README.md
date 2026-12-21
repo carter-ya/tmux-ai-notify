@@ -126,6 +126,19 @@ sh tmux-notify-install.sh
 
 程序版本来自 `VERSION`，安装时写入 `install.json` 的 `AppVersion`。记录中的 `Version` 表示安装记录格式。没有 `AppVersion` 的旧版安装也可以直接升级，无需先卸载。
 
+已有安装记录时，升级会原样保留 tmux 配置段内的自定义设置、注释和空行。需要在插件加载前生效的选项可以写在 `source-file` 之前，例如下面的旧版鼠标兼容设置。
+
+```tmux
+# >>> tmux-notify >>>
+set -g @tmux_notify_legacy_mouse on
+source-file -q ~/.local/share/tmux-notify/tmux.conf
+# <<< tmux-notify <<<
+```
+
+卸载时只移除上面的两行标记和插件加载命令。请保留一对完整标记和段内唯一的原始加载命令。遇到标记不配对、加载命令缺失、改写或重复时，安装器会在写入前停止并提示如何修复。
+
+在第二条加载命令末尾加 `# 说明` 仍会加载两次。请删除多余的命令，或在行首加 `#` 注释掉整行，再重试。安装器按行检查直接加载插件的命令，无法判断动态生成的路径或跨行命令是否重复。
+
 升级 Codex 接入时，安装器会根据安装记录恢复旧版替换的全局标题，保留你后来修改或删除的标题设置。已运行的 Codex 需重启才能读取恢复后的配置。在 tmux 新窗格中输入 `codex`，打开 `/hooks` 查看并审核变更。新版为每个 Codex 事件设置独立的 `statusMessage`，例如 `tmux-notify · Session Start`。升级只替换与旧版格式一致的受管条目，保留手动设置的名称、超时时间及其他命令。
 
 ### 命令行选项
@@ -175,6 +188,8 @@ sh tmux-notify-install.sh
 | `○` 浅灰 | IDLE | 已查看、空闲或中断 |
 | `?` 深灰 | UNKNOWN | 已检测到工具，暂时无法判断状态 |
 
+Codex 等待后台命令结束时，标题中的 [`Waiting`](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/chatwidget/statusline_state.rs#L257-L269) 仍计为运行中。只有标题明确提示需要操作，或匹配到该线程的提问、授权事件时，才显示 `!`。
+
 设置 `NO_COLOR=1` 可关闭颜色，终端中的状态符号和任务名仍会显示。手动执行 `status` 时保留纯文本。将 `list`、`watch` 输出重定向到文件或管道时，沿用原有纯文本列，不读取任务名索引，也不输出标题和项目目录。
 
 ```sh
@@ -217,34 +232,35 @@ set -g @tmux_notify_done_timeout 30
 
 ### Tab 状态
 
-默认标题同时显示所有非零状态的数量和短主机名，例如 `!2 ✗1 ⠋3 ✓4 ○1 ?1 dev01`。从左到右表示 2 个等待交互、1 个失败、3 个运行中、4 个完成、1 个空闲、1 个状态未知。没有 Agent 时只显示主机名。有任务运行时，Tab 标题里的运行符号每 500 毫秒转动一帧。tmux 状态栏仍约每 2 秒采集一次状态，帧间使用同一份数据。即使同时存在等待或失败的任务，运行符号也继续转动。最后一个运行任务结束后，下一次刷新会移除运行符号。
+新安装默认使用 `emoji`，标题显示彩色圆点、所有非零状态的数量和短主机名，例如 `🔴 !2 ✗1 ⠋3 ✓4 ○1 ?1 dev01`。从左到右表示 2 个等待交互、1 个失败、3 个运行中、4 个完成、1 个空闲、1 个状态未知。没有 Agent 时只显示主机名。有任务运行时，Tab 标题里的运行符号每 500 毫秒转动一帧。tmux 状态栏仍约每 2 秒采集一次状态，帧间使用同一份数据。即使同时存在等待或失败的任务，运行符号也继续转动。最后一个运行任务结束后，下一次刷新会移除运行符号。
 
 标题汇总当前 tmux 服务的**全部会话**，包括没有客户端连接的会话。一个窗格链接到多个会话时只计一次。tmux 底部状态栏仍只统计当前会话。不同用户、不同 tmux socket 和 tmux 外的进程互不汇总。
 
 | 标题示例 | 含义 |
 | --- | --- |
-| `!2 ⠋3 ✓4 dev01` | 有 2 个等待交互、3 个运行中、4 个完成 |
-| `✗1 ⠋2 dev01` | 有 1 个失败、2 个运行中 |
-| `✓4 ?1 dev01` | 有 4 个完成、1 个状态未知 |
-| `○3 dev01` | 有 3 个空闲 |
+| `🔴 !2 ⠋3 ✓4 dev01` | 有 2 个等待交互、3 个运行中、4 个完成 |
+| `🔴 ✗1 ⠋2 dev01` | 有 1 个失败、2 个运行中 |
+| `🟡 ⠋2 ✓1 dev01` | 有 2 个运行中、1 个完成 |
+| `🟢 ✓3 ○3 ?1 dev01` | 有 3 个完成、3 个空闲、1 个状态未知 |
+| `⚪ ○3 dev01` | 有 3 个空闲 |
 | `dev01` | 没有检测到已接入的 Agent |
 
 看到 `!` 或 `✗` 后，切到对应的 Tab，按前缀键 + 大写 N 查看所有会话，等待交互和出错的窗格排在最前面。
 
 | 安装选项 | 效果 |
 | --- | --- |
-| `--tab auto` | 默认发送简短标题，识别出 iTerm2 时加原生圆点。SSH 不提供终端品牌时也会发送标题 |
-| `--tab emoji` | 标题自带彩色圆点，例如 `🔴 !2 ⠋3 ✓4 production`。后台转圈时仍可看见颜色，保留标签背景和字体颜色 |
+| `--tab emoji` | 新安装的默认模式。标题自带彩色圆点，后台转圈时仍可看见颜色，保留标签背景和字体颜色 |
+| `--tab auto` | 发送简短标题，识别出 iTerm2 时加原生圆点。SSH 不提供终端品牌时也会发送标题 |
 | `--tab dot` | iTerm2 原生圆点，保留标题文字 |
 | `--tab color` | iTerm2 整张 Tab 着色 |
 | `--tab title` | 仅显示带数量的标题，例如 `!2 ⠋3 dev01`，适合 Warp 或支持 OSC 0 的终端 |
 | `--tab off` | 不写入外层终端标题或颜色 |
 
-圆点或标签颜色只表示最高优先级。等待或失败显示红色，其次运行中显示黄色，有完成且无未知状态时显示绿色，其余情况清除颜色。标题由状态栏任务更新，即使颜色没变，任一计数变化也会在下次轮询发送，没有运行任务且计数不变时约每 15 秒补发一次。通过当前客户端的终端设备写入，无需开启全局透传。断开或卸载时尽力清除提醒，无法还原此前手工设置的颜色或标题。
+圆点或标签颜色按优先级显示。等待或失败为红色，其次运行中为黄色，再次有未读完成为绿色。未知窗格保留 `?` 计数，不会遮住其他窗格的完成提醒。只有空闲或未知窗格时，Emoji 模式显示白色圆点，其他模式清除颜色。标题由状态栏任务更新，即使颜色没变，任一计数变化也会在下次轮询发送，没有运行任务且计数不变时约每 15 秒补发一次。通过当前客户端的终端设备写入，无需开启全局透传。断开或卸载时尽力清除提醒，无法还原此前手工设置的颜色或标题。
 
 **预览 Emoji 标题**
 
-在源码或安装包目录中，用本机 iTerm2 的新标签页运行 `./examples/iterm-tab-preview.sh emoji`，切到其他标签页观察后台输出。已使用支持此模式的版本时，可在 tmux 内执行 `tmux set -g @tn_tab emoji` 临时试用，执行 `tmux set -g @tn_tab auto` 恢复默认。要长期使用，可运行 `~/.local/bin/tmux-notify install --upgrade --tab emoji`。
+在源码或安装包目录中，用本机 iTerm2 的新标签页运行 `./examples/iterm-tab-preview.sh emoji`，切到其他标签页观察后台输出。可在 tmux 内执行 `tmux set -g @tn_tab emoji` 临时试用。普通升级会保留原模式，包括旧版的 `auto`。要长期切换，运行 `~/.local/bin/tmux-notify install --upgrade --tab emoji`。
 
 **看不到标题时**
 
@@ -266,10 +282,12 @@ set -g @tmux_notify_done_timeout 30
 别名只在 tmux 的交互式 shell 中生效，通过 [Codex 单次配置覆盖](https://developers.openai.com/codex/config-advanced/#one-off-overrides-from-the-cli) 传入标题格式。Bash 登录时只在最外层登录配置的末尾设置别名，避免提前加载 `.bashrc` 时干扰后续的函数定义。已有的 `codex` 别名和函数会优先保留。使用自定义启动命令、其他 shell 或非交互脚本时，可在 tmux 中显式运行以下命令。
 
 ```sh
-command codex -c 'tui.terminal_title=["status","thread-id"]'
+command codex -c 'tui.terminal_title=["spinner","status","thread-id"]'
 ```
 
-每个前台 Codex TUI 都独立更新自己的 pane_title，例如 `Thinking | 11111111-1111-7111-8111-11111...`。工具在本机读取标题，只在 ID 前缀唯一匹配时使用 Codex hook 的补充事件。ID 有歧义时仅使用可识别的标题状态。无法判断时显示 UNKNOWN。没有匹配窗格的桌面、后台和历史线程不会独立计数。
+从 v0.3.0 升级时，安装器会为未被改动的别名补上 `spinner`。Codex 通过[标题活动指示](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/chatwidget/status_surfaces.rs#L429-L437)显示 `Action Required`，包括 [MCP 交互选择框](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/bottom_pane/mcp_server_elicitation.rs#L1764-L1772)。若已有自定义别名或函数，请在自己的启动命令中加入上述标题选项。已运行的 Codex 需在新窗格中重新启动才能使用新标题。
+
+每个前台 Codex TUI 都独立更新自己的 pane_title，例如 `⠋ Thinking | 11111111-1111-7111-8111-11111...`。工具在本机读取标题，只在 ID 前缀唯一匹配时使用 Codex hook 的补充事件。ID 有歧义时仅使用可识别的标题状态。无法判断时显示 UNKNOWN。没有匹配窗格的桌面、后台和历史线程不会独立计数。
 
 可用 `type codex` 检查当前 shell 的别名，用 `tmux list-panes -a -F '#{pane_id} #{pane_current_command} #{pane_title}'` 在本机排查。当前要求前台命令名为 codex，且 tmux 允许应用更新窗格标题。标题来自 CLI 的界面，版本、语言、其他插件覆盖标题均可能影响识别。
 

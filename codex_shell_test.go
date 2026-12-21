@@ -59,7 +59,7 @@ func TestCodexShellTitleScope(t *testing.T) {
 			t.Setenv("TMUX", "/tmp/test,1,0")
 			run(plain)
 			t.Setenv("TMUX_PANE", "%1")
-			run("<-c>\n<tui.terminal_title=[\"status\",\"thread-id\"]>\n" + plain)
+			run("<-c>\n<tui.terminal_title=[\"spinner\",\"status\",\"thread-id\"]>\n" + plain)
 			for _, custom := range []string{"alias codex='codex --custom'", "codex() { command codex --custom \"$@\"; }"} {
 				put(t, rc, custom+"\n"+block)
 				run("<--custom>\n" + plain)
@@ -108,7 +108,7 @@ func TestCodexBashLoginProfile(t *testing.T) {
 	}
 }
 
-func legacyBashInstall(t *testing.T, home string, key string) {
+func legacyShellInstall(t *testing.T, home, key, block string) {
 	t.Helper()
 	state := filepath.Join(shareDir(home), "install.json")
 	var m manifest
@@ -116,7 +116,7 @@ func legacyBashInstall(t *testing.T, home string, key string) {
 		t.Fatal(err)
 	}
 	rec := m.Files[key]
-	data, err := editBlock(rec.Original, codexShellBlock, false)
+	data, err := editBlock(rec.Original, block, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +147,7 @@ func TestCodexBashProfileShadowed(t *testing.T) {
 	put(t, paths["bash_profile"], outer)
 	checkBashLogin(t, bash, paths["bash_profile"], "function")
 
-	legacyBashInstall(t, home, "profile")
+	legacyShellInstall(t, home, "profile", strings.Replace(codexShellBlock, `\"spinner\",`, "", 1))
 	mustSetup(t, "install", "--upgrade")
 	checkBashLogin(t, bash, paths["bash_profile"], "function")
 	mustSetup(t, "uninstall")
@@ -163,9 +163,10 @@ func TestCodexBashrcUpgrade(t *testing.T) {
 	put(t, paths["bashrc"], original)
 	mustSetup(t, "install", "--agents", "codex")
 	// Reproduce the previous install and a later, unrelated user edit.
-	legacyBashInstall(t, home, "bashrc")
+	legacy := strings.Replace(codexShellBlock, `\"spinner\",`, "", 1)
+	legacyShellInstall(t, home, "bashrc", legacy)
 	const extra = "# added later\n"
-	put(t, paths["bashrc"], original+codexShellBlock+extra)
+	put(t, paths["bashrc"], original+legacy+extra)
 	mustSetup(t, "install", "--upgrade")
 	if get(t, paths["bashrc"]) != original+codexBashrcBlock+extra {
 		t.Fatal("did not migrate only the managed block")
@@ -177,7 +178,7 @@ func TestCodexBashrcUpgrade(t *testing.T) {
 
 	// The same text supplied by the user on a fresh install is not legacy.
 	mustSetup(t, "install", "--agents", "codex")
-	custom := original + extra + codexShellBlock
+	custom := original + extra + legacy
 	put(t, paths["bashrc"], custom)
 	mustSetup(t, "install", "--upgrade")
 	if get(t, paths["bashrc"]) != custom {
@@ -186,5 +187,37 @@ func TestCodexBashrcUpgrade(t *testing.T) {
 	mustSetup(t, "uninstall")
 	if get(t, paths["bashrc"]) != custom {
 		t.Fatal("removed a user-modified alias")
+	}
+}
+
+func TestCodexActivityUpgrade(t *testing.T) {
+	for _, shell := range []string{"zsh", "bash"} {
+		t.Run(shell, func(t *testing.T) {
+			home, paths := sandboxHome(t, "codex")
+			t.Setenv("SHELL", "/bin/"+shell)
+			keys := []string{shell + "rc"}
+			if shell == "bash" {
+				keys = append(keys, "profile")
+			}
+			mustSetup(t, "install", "--agents", "codex")
+			for _, key := range keys {
+				old := strings.Replace(codexBlock(key), `\"spinner\",`, "", 1)
+				legacyShellInstall(t, home, key, old)
+				put(t, paths[key], old+"# personal\n")
+			}
+			mustSetup(t, "install", "--upgrade")
+			mustSetup(t, "install", "--upgrade")
+			for _, key := range keys {
+				if get(t, paths[key]) != codexBlock(key)+"# personal\n" {
+					t.Fatalf("failed to update %s", key)
+				}
+			}
+			mustSetup(t, "uninstall")
+			for _, key := range keys {
+				if get(t, paths[key]) != "# personal\n" {
+					t.Fatalf("lost personal edits in %s", key)
+				}
+			}
+		})
 	}
 }

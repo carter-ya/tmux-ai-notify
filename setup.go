@@ -23,6 +23,8 @@ import (
 //go:embed examples/tmux.conf
 var snippet string
 
+const defaultTabMode = "emoji"
+
 var agentNames = []string{"codex", "claude", "agy"}
 var installTabModes = []string{"auto", "dot", "color", "title", "emoji", "off"}
 var codexShellFiles = []string{"zshrc", "bashrc", "bash_profile", "bash_login", "profile"}
@@ -259,11 +261,19 @@ func codexStartupFiles(ctx context.Context, paths map[string]string) []string {
 
 func fileExists(path string) bool { _, err := os.Stat(path); return err == nil }
 
-// Verify the version we actually installed. A user may have removed just the
-// guard, making their edited block look like the previous version.
-func (r ownedFile) legacyBashBlock() bool {
-	applied, err := editBlock(r.Original, codexShellBlock, false)
-	return err == nil && digest(applied) == r.Digest
+// Replay the installed version before migrating. A user edit may look just
+// like an old block (e.g. removing the Bash login guard or the spinner).
+func (r ownedFile) legacyCodexBlock(kind string) string {
+	// v0.3.0 omitted the spinner that enables Action Required titles.
+	// Earlier Bash installs used the same unguarded block as Zsh.
+	for _, block := range []string{codexBlock(kind), codexShellBlock} {
+		old := strings.Replace(block, `\"spinner\",`, "", 1)
+		applied, err := editBlock(r.Original, old, false)
+		if err == nil && digest(applied) == r.Digest {
+			return old
+		}
+	}
+	return ""
 }
 
 func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
@@ -305,7 +315,7 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 				c.mode = 0755
 			}
 		} else if kind == "snippet" {
-			config := strings.Replace(snippet, "@tn_tab auto", "@tn_tab "+m.Tab, 1)
+			config := strings.Replace(snippet, "@tn_tab "+defaultTabMode, "@tn_tab "+m.Tab, 1)
 			if m.Mouse {
 				config = strings.Replace(config, "manage_mouse=keep", "manage_mouse=on", 1)
 			}
@@ -321,28 +331,27 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 		record.Existed = false
 	case "tmux":
 		c.next, err = editTmux(c.old, remove)
-	case "bashrc", "bash_profile", "bash_login", "profile":
-		block := codexBashProfileBlock
-		if kind == "bashrc" {
-			block = codexBashrcBlock
-		}
+	case "zshrc", "bashrc", "bash_profile", "bash_login", "profile":
+		block := codexBlock(kind)
 		switch {
-		case remove && record.legacyBashBlock():
-			c.next, err = editBlock(c.old, codexShellBlock, true)
-		case !owned || remove:
+		case !owned:
+			c.next, err = editBlock(c.old, block, false)
+		case remove:
+			if previous := record.legacyCodexBlock(kind); previous != "" {
+				block = previous
+			}
 			c.next, err = editBlock(c.old, block, remove)
 		default:
 			// Migrate an intact legacy block without claiming later user edits.
 			c.next = c.old
-			if bytes.Contains(c.old, []byte(codexShellBlock)) {
-				c.next = bytes.Replace(c.old, []byte(codexShellBlock), []byte(block), 1)
+			previous := record.legacyCodexBlock(kind)
+			if previous != "" && bytes.Contains(c.old, []byte(previous)) {
+				c.next = bytes.Replace(c.old, []byte(previous), []byte(block), 1)
 				var applied []byte
 				applied, err = editBlock(record.Original, block, false)
 				record.Digest = digest(applied)
 			}
 		}
-	case "zshrc":
-		c.next, err = editBlock(c.old, codexShellBlock, remove)
 	case "title":
 		// Only older installations own a global Codex title. New installs
 		// pass the override at launch and never read the user's config.toml.
@@ -414,7 +423,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	if err != nil {
 		return err
 	}
-	m := manifest{Version: 2, Tab: "auto", Files: map[string]ownedFile{}}
+	m := manifest{Version: 2, Tab: defaultTabMode, Files: map[string]ownedFile{}}
 	if state.old != nil {
 		m = manifest{}
 		if err := json.Unmarshal(state.old, &m); err != nil {
@@ -498,13 +507,13 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		if a == "codex" {
 			startup := codexStartupFiles(ctx, paths)
 			if len(startup) == 0 {
-				fmt.Fprintln(os.Stderr, "未检测到 Zsh 或 Bash。可在 tmux 中运行 codex -c 'tui.terminal_title=[\"status\",\"thread-id\"]'。")
+				fmt.Fprintln(os.Stderr, "未检测到 Zsh 或 Bash。可在 tmux 中运行 codex -c 'tui.terminal_title=[\"spinner\",\"status\",\"thread-id\"]'。")
 			}
 			// A new .bash_profile may still source a previously active
 			// .profile. Upgrade those managed blocks too.
 			for _, key := range codexShellFiles {
 				record, owned := m.Files[key]
-				if !owned && slices.Contains(startup, key) || owned && key != "zshrc" && record.legacyBashBlock() {
+				if !owned && slices.Contains(startup, key) || owned && record.legacyCodexBlock(key) != "" {
 					kinds = append(kinds, key)
 				}
 			}

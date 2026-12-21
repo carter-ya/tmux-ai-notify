@@ -62,10 +62,10 @@ func tabMode(mode, term string) string {
 }
 
 func tabSignal(ms []machine) string {
-	var run, done, unknown bool
+	var run, done, offline bool
 	for _, m := range ms {
 		if m.problem != "" {
-			unknown = true
+			offline = true
 		}
 		for _, p := range m.data.Panes {
 			switch p.State {
@@ -75,18 +75,31 @@ func tabSignal(ms []machine) string {
 				run = true
 			case "done":
 				done = true
-			case "unknown":
-				unknown = true
 			}
 		}
 	}
 	if run {
 		return "run"
 	}
-	if done && !unknown {
+	// A visible unknown pane doesn't invalidate another pane's completion.
+	// Keep the separate safeguard for unreachable hosts in watch mode.
+	if done && !offline {
 		return "done"
 	}
 	return ""
+}
+
+// Only show a neutral emoji when there are agents to report.
+func titleSignal(mode string, ms []machine) string {
+	if signal := tabSignal(ms); mode != "emoji" || signal != "" {
+		return signal
+	}
+	for _, m := range ms {
+		if m.problem == "" && len(m.data.Panes) > 0 {
+			return "idle"
+		}
+	}
+	return "empty"
 }
 
 func tabSummary(ms []machine, frame int) string {
@@ -121,7 +134,7 @@ func tabSequence(mode, signal, title string) string {
 		return tabSequence("title", signal, title) + tabSequence("dot", signal, "")
 	case "emoji":
 		// The activity spinner can hide iTerm's native dot, but not title text.
-		prefix := map[string]string{"attention": "🔴 ", "run": "🟡 ", "done": "🟢 "}[signal]
+		prefix := map[string]string{"attention": "🔴 ", "run": "🟡 ", "done": "🟢 ", "idle": "⚪ "}[signal]
 		return tabSequence("title", signal, prefix+title)
 	case "dot":
 		if rgb != "" {
@@ -192,7 +205,7 @@ func tabUpdate(prev string, c tabClient, all Snapshot, host string, now time.Tim
 	mode := tabMode(c.mode, c.terminal)
 	withTitle := mode == "title" || mode == "title+dot" || mode == "emoji"
 	ms := []machine{{data: all}}
-	signal := tabSignal(ms)
+	signal := titleSignal(mode, ms)
 	old := strings.Fields(prev)
 	owned := (len(old) == 3 || len(old) == 4) && old[0] == c.pid
 	if mode == "off" || signal == "" && !withTitle {

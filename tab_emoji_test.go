@@ -18,8 +18,10 @@ func TestEmojiTitle(t *testing.T) {
 			"error run":          "🔴 ✗1 ⠋1 dev01",
 			"run done unknown":   "🟡 ⠋1 ✓1 ?1 dev01",
 			"done idle":          "🟢 ✓1 ○1 dev01",
-			"done unknown":       "✓1 ?1 dev01",
-			"idle":               "○1 dev01",
+			"done unknown":       "🟢 ✓1 ?1 dev01",
+			"idle":               "⚪ ○1 dev01",
+			"unknown":            "⚪ ?1 dev01",
+			"idle unknown":       "⚪ ○1 ?1 dev01",
 			"":                   "dev01",
 		} {
 			s := tabTestSnapshot(states)
@@ -34,6 +36,16 @@ func TestEmojiTitle(t *testing.T) {
 				t.Fatalf("refresh changed title: %q", data)
 			}
 		}
+	}
+}
+
+func TestEmojiMixedDoneRefresh(t *testing.T) {
+	c := tabClient{pid: "22468", mode: "emoji"}
+	all := tabTestSnapshot("done done done idle idle idle unknown")
+	prev := "22468 emoji idle 1797845176:✓3○3?1"
+	data, _ := tabUpdate(prev, c, all, "mac-mini", time.Unix(1797845177, 0))
+	if data != "\x1b]0;🟢 ✓3 ○3 ?1 mac-mini\a" {
+		t.Fatalf("did not replace stale idle signal: %q", data)
 	}
 }
 
@@ -128,10 +140,18 @@ func TestEmojiModeTransitions(t *testing.T) {
 
 func TestEmojiInstallUpgrade(t *testing.T) {
 	_, paths := sandboxHome(t, "codex")
-	mustSetup(t, "install", "--agents", "codex", "--tab", "emoji")
+	mustSetup(t, "install", "--agents", "codex")
+	if !strings.Contains(get(t, paths["snippet"]), "@tn_tab emoji") {
+		t.Fatal("new install did not default to emoji")
+	}
 	mustSetup(t, "install", "--upgrade")
 	if !strings.Contains(get(t, paths["snippet"]), "@tn_tab emoji") {
 		t.Fatal("upgrade lost emoji mode")
+	}
+	mustSetup(t, "install", "--upgrade", "--tab", "auto")
+	mustSetup(t, "install", "--upgrade")
+	if !strings.Contains(get(t, paths["snippet"]), "@tn_tab auto") {
+		t.Fatal("upgrade replaced explicit auto mode")
 	}
 	mustSetup(t, "uninstall")
 }

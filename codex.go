@@ -109,18 +109,25 @@ func codexCompletion(title string) (string, string) {
 	if m := titleID.FindStringSubmatch(thread); m != nil {
 		event, completion = threadRecord(m[1])
 	}
-	switch strings.ToLower(strings.TrimSpace(status)) {
+	// Action Required can blink between [ ! ] and [ . ]. tmux's pane
+	// format replaces the brackets and exclamation mark with spaces.
+	// Local pane labels also see the raw progress spinner.
+	switch strings.ToLower(strings.TrimLeft(strings.TrimSpace(status), "[!.] ●"+string(spinner))) {
 	case "ready", "idle":
 		if event == "done" || event == "error" {
 			return event, completion
 		}
 		return "idle", completion
-	case "thinking", "working", "running", "generating", "compacting", "reviewing":
+	case "thinking", "working", "running", "generating", "compacting", "reviewing",
+		"waiting", "waiting for background terminal":
+		// Codex shortens WaitingForBackgroundTerminal to "Waiting" in
+		// the title. Only a matching prompt or approval hook needs input.
 		if event == "wait" {
 			return "wait", completion
 		}
 		return "run", completion
-	case "waiting", "waiting for input", "needs input", "approval", "needs approval", "waiting for approval":
+	case "waiting for input", "needs input", "approval", "needs approval", "waiting for approval",
+		"action required":
 		return "wait", completion
 	case "done", "completed":
 		return "done", completion

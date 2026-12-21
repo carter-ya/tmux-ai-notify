@@ -200,6 +200,116 @@ func TestUserEditsSurvive(t *testing.T) {
 	}
 }
 
+func TestCustomTmuxBlockLifecycle(t *testing.T) {
+	_, p := sandboxHome(t, "codex")
+	const before = "# personal\n"
+	const mouse = "set -g @tmux_notify_legacy_mouse on\n"
+	const after = "\n# after source\nset -g status-interval 10\n"
+	put(t, p["tmux"], before)
+	mustSetup(t, "install", "--agents", "codex")
+	custom := before + "# >>> tmux-notify >>>\n" + mouse +
+		"source-file -q ~/.local/share/tmux-notify/tmux.conf\n" + after +
+		"# <<< tmux-notify <<<\n# tail"
+	put(t, p["tmux"], custom)
+	for _, args := range [][]string{{"install", "--upgrade", "--dry-run"}, {"install", "--upgrade"}, {"install", "--agents", "codex"}} {
+		mustSetup(t, args...)
+		if get(t, p["tmux"]) != custom {
+			t.Fatalf("%v changed user settings or source order", args)
+		}
+	}
+	mustSetup(t, "uninstall")
+	if got := get(t, p["tmux"]); got != before+mouse+after+"# tail" {
+		t.Fatalf("unexpected config after uninstall: %q", got)
+	}
+}
+
+func TestTmuxBlockLineEndings(t *testing.T) {
+	const data = "# >>> tmux-notify >>>\r\n\t# personal\r\n  source-file -q ~/.local/share/tmux-notify/tmux.conf  \r\n# <<< tmux-notify <<<"
+	for remove, want := range map[bool]string{false: data, true: "\t# personal\r\n"} {
+		if got, err := editTmux([]byte(data), remove); err != nil || string(got) != want {
+			t.Fatalf("remove=%t: %q, %v", remove, got, err)
+		}
+	}
+}
+
+func TestAmbiguousTmuxBlock(t *testing.T) {
+	const start = "# >>> tmux-notify >>>\n"
+	const end = "# <<< tmux-notify <<<\n"
+	const source = "source-file -q ~/.local/share/tmux-notify/tmux.conf\n"
+	for _, tc := range []struct{ data, hint string }{
+		{start + source, "缺少结束标记"},
+		{source + end, "缺少开始标记"},
+		{end + source + start, "顺序"},
+		{tmuxBlock + tmuxBlock, "重复"},
+		{start + start + source + end, "重复"},
+		{"# >>> tmux-notify >>\n" + source + end, "标记已修改"},
+		{start + source + source + end, "重复"},
+		{start + source + tmuxSource + " # another copy\n" + end, "重复"},
+		{start + "source\t-q  ~/.local/share/tmux-notify/tmux.conf # before\n" + source + end, "重复"},
+		{start + tmuxSource + " # changed\n" + end, "缺失或已修改"},
+		{start + "source-file ~/.config/custom.conf\n" + end, "缺失或已修改"},
+		{source, "缺少配置段标记"},
+	} {
+		for _, remove := range []bool{false, true} {
+			if _, err := editTmux([]byte(tc.data), remove); err == nil || !strings.Contains(err.Error(), tc.hint) {
+				t.Fatalf("remove=%t: %q: got %v, want %q", remove, tc.data, err, tc.hint)
+			}
+		}
+	}
+}
+
+func TestTmuxSourceCommands(t *testing.T) {
+	t.Setenv("HOME", "/home/test user")
+	for _, cmd := range []string{
+		tmuxSource + " # another copy",
+		"\tso\t-qv\t~/.local/share/tmux-notify/tmux.conf\r\n",
+		`source-file "$HOME/.local/share/tmux-notify/tmux.conf"`,
+		`source-file -q "$HOME"/.local/share/tmux-notify/tmux.conf`,
+		`source-file -q ~/.local/share/tmux-notify/"tmux.conf"`,
+		`"source-file" -q ~/.local/share/tmux-notify/tmux.conf`,
+		`source -q ~/.other.conf ${HOME}/.local/share/tmux-notify/tmux.conf`,
+		`source-file -q '/home/test user/.local/share/tmux-notify/tmux.conf'`,
+		"set -g @tag 123 ; " + tmuxSource,
+		tmuxSource + "; set -g @tag 123",
+	} {
+		if !isTmuxSourceCommand(cmd) {
+			t.Errorf("missed load in %q", cmd)
+		}
+	}
+	for _, cmd := range []string{
+		"# " + tmuxSource,
+		"source-file ~/.other.conf # " + tmuxSource,
+		"set -g @example 'one ; " + tmuxSource + "'",
+		"set -g @example ~/.local/share/tmux-notify/tmux.conf",
+		"source-file /other/.local/share/tmux-notify/tmux.conf",
+		tmuxSource + ".bak",
+	} {
+		if isTmuxSourceCommand(cmd) {
+			t.Errorf("unexpected load in %q", cmd)
+		}
+	}
+}
+
+func TestTmuxSourceOwnership(t *testing.T) {
+	home, p := sandboxHome(t, "codex")
+	mustSetup(t, "install", "--agents", "codex")
+	p["state"] = filepath.Join(shareDir(home), "install.json")
+	put(t, p["tmux"], strings.Replace(tmuxBlock, tmuxSource, "source-file ~/.config/personal.conf", 1))
+	expectRefusal(t, p)
+	put(t, p["tmux"], strings.Replace(tmuxBlock, tmuxEnd, tmuxSource+" # another copy\n"+tmuxEnd, 1))
+	if err := setup(context.Background(), []string{"install", "--upgrade"}); err == nil || !strings.Contains(err.Error(), "重复") {
+		t.Fatalf("accepted ambiguous upgrade: %v", err)
+	}
+	expectRefusal(t, p)
+	// Only the source inside the markers belongs to the installer.
+	outside := tmuxSource + "\n"
+	put(t, p["tmux"], outside+tmuxBlock)
+	mustSetup(t, "uninstall")
+	if get(t, p["tmux"]) != outside {
+		t.Fatal("removed a source command outside the managed block")
+	}
+}
+
 func TestInstallRefusesPartialChanges(t *testing.T) {
 	_, p := sandboxHome(t, "codex", "claude")
 	put(t, p["claude"], "not JSON")
@@ -229,7 +339,7 @@ func TestTab(t *testing.T) {
 		t.Fatal("terminal detection")
 	}
 	for _, tc := range []struct{ states, want string }{
-		{"done idle", "done"}, {"done unknown", ""}, {"done run", "run"}, {"error done", "attention"}, {"wait run", "attention"}, {"idle", ""},
+		{"done idle", "done"}, {"done unknown", "done"}, {"done run", "run"}, {"error done", "attention"}, {"wait run", "attention"}, {"idle", ""},
 	} {
 		var m machine
 		for _, s := range strings.Fields(tc.states) {

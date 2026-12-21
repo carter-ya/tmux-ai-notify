@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -12,7 +14,13 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
-const tmuxBlock = "# >>> tmux-notify >>>\nsource-file -q ~/.local/share/tmux-notify/tmux.conf\n# <<< tmux-notify <<<\n"
+const (
+	tmuxStart      = "# >>> tmux-notify >>>"
+	tmuxSourcePath = "/.local/share/tmux-notify/tmux.conf"
+	tmuxSource     = "source-file -q ~" + tmuxSourcePath
+	tmuxEnd        = "# <<< tmux-notify <<<"
+	tmuxBlock      = tmuxStart + "\n" + tmuxSource + "\n" + tmuxEnd + "\n"
+)
 
 // Keep the override local to interactive tmux shells. Let the shell resolve
 // the original executable so version managers and CLI updates keep working.
@@ -22,7 +30,7 @@ case $- in
         if [ -n "${TMUX-}" ] && [ -n "${TMUX_PANE-}" ] &&`
 const codexShellEnd = `
            ! alias codex >/dev/null 2>&1 && ! typeset -f codex >/dev/null 2>&1; then
-            alias codex="codex -c 'tui.terminal_title=[\"status\",\"thread-id\"]'"
+            alias codex="codex -c 'tui.terminal_title=[\"spinner\",\"status\",\"thread-id\"]'"
         fi
         ;;
 esac
@@ -38,8 +46,105 @@ const codexBashrcBlock = codexShellStart + "\n           ! shopt -q login_shell 
 const codexBashProfileBlock = codexShellStart + `
            [ -n "${BASH_VERSION-}" ] && [ -z "${BASH_SOURCE[1]-}" ] &&` + codexShellEnd
 
+func codexBlock(kind string) string {
+	switch kind {
+	case "zshrc":
+		return codexShellBlock
+	case "bashrc":
+		return codexBashrcBlock
+	default:
+		return codexBashProfileBlock
+	}
+}
+
+// Keep quoted strings and escaped separators together so a comment or an
+// option containing an example command is not treated as a second load.
+var tmuxWords = regexp.MustCompile(`(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;'"\\])+|;`)
+var tmuxUnquote = strings.NewReplacer(`"`, "", "'", "")
+
+// Recognize direct source-file commands without evaluating the user's config.
+// Only the exact tmuxSource line may be removed by the installer.
+func isTmuxSourceCommand(text string) bool {
+	command := ""
+	for _, word := range tmuxWords.FindAllString(text, -1) {
+		switch {
+		case strings.HasPrefix(word, "#"):
+			return false
+		case word == ";":
+			command = ""
+		case command == "":
+			command = tmuxUnquote.Replace(word)
+		case len(command) >= 2 && strings.HasPrefix("source-file", command): // so, source, source-file
+			path := filepath.Clean(tmuxUnquote.Replace(word))
+			base, ok := strings.CutSuffix(path, tmuxSourcePath)
+			if !ok {
+				continue
+			}
+			home, err := os.UserHomeDir()
+			if base == "~" || base == "$HOME" || base == "${HOME}" || err == nil && base == filepath.Clean(home) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func editTmux(data []byte, remove bool) ([]byte, error) {
-	return editBlock(data, tmuxBlock, remove)
+	// Only the two markers and the source command belong to the installer.
+	// Settings before and after the source can have different effects.
+	lines := strings.SplitAfter(string(data), "\n")
+	start, end, source := -1, -1, -1
+	unmarkedSource := false
+	for i, line := range lines {
+		text := strings.Trim(line, " \t\r\n")
+		switch text {
+		case tmuxStart:
+			if start >= 0 {
+				return nil, fmt.Errorf("tmux-notify 开始标记重复，请只保留一对配置段标记")
+			}
+			start = i
+		case tmuxEnd:
+			if end >= 0 {
+				return nil, fmt.Errorf("tmux-notify 结束标记重复，请只保留一对配置段标记")
+			}
+			end = i
+		default:
+			if strings.HasPrefix(text, "# >>> tmux-notify") || strings.HasPrefix(text, "# <<< tmux-notify") {
+				return nil, fmt.Errorf("第 %d 行的 tmux-notify 标记已修改，请将开始和结束标记分别恢复为 %s 和 %s", i+1, tmuxStart, tmuxEnd)
+			}
+			if !isTmuxSourceCommand(text) {
+				continue
+			}
+			if start < 0 || end >= 0 {
+				unmarkedSource = true
+				continue
+			}
+			if source >= 0 {
+				return nil, fmt.Errorf("tmux-notify 加载命令重复，请只在配置段内保留一行 %s", tmuxSource)
+			}
+			source = i
+		}
+	}
+	switch {
+	case start < 0 && end < 0:
+		if unmarkedSource {
+			return nil, fmt.Errorf("tmux-notify 加载命令缺少配置段标记，请在其前后分别补上 %s 和 %s", tmuxStart, tmuxEnd)
+		}
+		return editBlock(data, tmuxBlock, remove)
+	case start < 0:
+		return nil, fmt.Errorf("tmux-notify 配置段缺少开始标记，请在加载命令前补上 %s", tmuxStart)
+	case end < 0:
+		return nil, fmt.Errorf("tmux-notify 配置段缺少结束标记，请在加载命令后补上 %s", tmuxEnd)
+	case end < start:
+		return nil, fmt.Errorf("tmux-notify 配置段标记顺序错误，请将 %s 放在加载命令前，%s 放在加载命令后", tmuxStart, tmuxEnd)
+	case source < 0 || strings.Trim(lines[source], " \t\r\n") != tmuxSource:
+		return nil, fmt.Errorf("tmux-notify 配置段内的加载命令缺失或已修改，请在两行标记之间恢复 %s", tmuxSource)
+	}
+	if !remove {
+		return data, nil
+	}
+	lines[start], lines[source], lines[end] = "", "", ""
+	return []byte(strings.Join(lines, "")), nil
 }
 
 func editBlock(data []byte, block string, remove bool) ([]byte, error) {

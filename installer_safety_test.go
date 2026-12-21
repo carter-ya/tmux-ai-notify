@@ -217,6 +217,38 @@ func TestOrphanedAlternateConfig(t *testing.T) {
 	expectRefusal(t, p)
 }
 
+func TestOrphanedTmuxSource(t *testing.T) {
+	_, p := sandboxHome(t, "codex")
+	for _, line := range []string{
+		tmuxSource + " # another copy",
+		"source -q ~/.local/share/tmux-notify/tmux.conf",
+		`source-file -q "$HOME/.local/share/tmux-notify/tmux.conf"`,
+	} {
+		put(t, p["tmux"], line+"\n")
+		expectRefusal(t, p)
+	}
+}
+
+func TestReinstallAfterCommentedTmuxSource(t *testing.T) {
+	_, p := sandboxHome(t, "codex")
+	mustSetup(t, "install", "--agents", "codex")
+	// Only the original source is active. Keep the user's examples on
+	// uninstall without treating them as orphaned commands on reinstall.
+	custom := "# " + tmuxSource + "\nset -g @example '" + tmuxSource + "'\n" +
+		tmuxSource + ".bak\nsource-file -q ~/.config/other.conf # " + tmuxSource + "\n"
+	put(t, p["tmux"], strings.Replace(tmuxBlock, tmuxSource, custom+tmuxSource, 1))
+	mustSetup(t, "install", "--upgrade")
+	mustSetup(t, "uninstall")
+	if got := get(t, p["tmux"]); got != custom {
+		t.Fatalf("uninstall changed unrelated lines: %q", got)
+	}
+	mustSetup(t, "install", "--agents", "codex")
+	mustSetup(t, "uninstall")
+	if got := get(t, p["tmux"]); got != custom {
+		t.Fatalf("reinstallation changed unrelated lines: %q", got)
+	}
+}
+
 func TestUninstallShadowedConfig(t *testing.T) {
 	_, p := sandboxHome(t, "claude")
 	put(t, p["tmuxAlt"], "# original\n")

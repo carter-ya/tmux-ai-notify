@@ -98,7 +98,7 @@ func (m manifest) validate(paths map[string]string) error {
 			var err error
 			switch key {
 			case "tmux":
-				applied, err = editTmux(rec.Original, false)
+				applied, err = editBlock(rec.Original, tmuxBlock, false)
 			case "title":
 				applied, err = editTitle(rec.Original, nil, false)
 			default:
@@ -152,9 +152,9 @@ func checkOrphans(paths map[string]string) error {
 				return err
 			}
 			if key == "tmux" || key == "tmuxAlt" {
-				if !bytes.Contains(data, []byte("# >>> tmux-notify >>>")) &&
-					!bytes.Contains(data, []byte("# <<< tmux-notify <<<")) &&
-					!bytes.Contains(data, []byte("source-file -q ~/.local/share/tmux-notify/tmux.conf")) {
+				if !bytes.Contains(data, []byte(tmuxStart)) &&
+					!bytes.Contains(data, []byte(tmuxEnd)) &&
+					!slices.ContainsFunc(strings.Split(string(data), "\n"), isTmuxSourceCommand) {
 					continue
 				}
 			} else if !hasHook(data, key) {
