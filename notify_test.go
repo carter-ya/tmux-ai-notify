@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -28,7 +29,7 @@ func TestSharedCodex(t *testing.T) {
 	const id = "11111111-1111-7111-8111-111110000000"
 	const raw = "%1\t0\tcodex\t\t1.0\tai\tReady | 22222222-2222-7222-8222-22222...\n" +
 		"%2\t0\tcodex\t\t1.1\tai\tThinking | 11111111-1111-7111-8111-11111..."
-	if err := hook("codex", strings.NewReader(`{"hook_event_name":"PermissionRequest","session_id":"`+id+`","prompt":"private"}`)); err != nil {
+	if err := hook("codex", strings.NewReader(`{"hook_event_name":"PreToolUse","tool_name":"request_user_input","session_id":"`+id+`","prompt":"private"}`)); err != nil {
 		t.Fatal(err)
 	}
 	p := parsePanes(raw)
@@ -50,7 +51,7 @@ func TestSharedCodex(t *testing.T) {
 	}
 	// Both IDs share the title prefix. Neither event should override the TUI.
 	for _, thread := range []string{id, id[:35] + "1"} {
-		if err := recordCodex(thread, "wait"); err != nil {
+		if err := recordCodex(thread, "wait:input"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -73,10 +74,12 @@ func TestCodexBackgroundTerminal(t *testing.T) {
 	}
 	for _, step := range []struct{ event, tool, want string }{
 		{"PreToolUse", "Bash", "⠋1"},
-		{"PermissionRequest", "Bash", "!1"},
+		{"PermissionRequest", "Bash", "⠋1"},
 		{"PostToolUse", "Bash", "⠋1"},
 		{"PreToolUse", "request_user_input", "!1"},
 		{"PostToolUse", "request_user_input", "⠋1"},
+		{"PreToolUse", "ExitPlanMode", "!1"},
+		{"PostToolUse", "ExitPlanMode", "⠋1"},
 	} {
 		input := `{"session_id":"` + id + `","hook_event_name":"` + step.event + `","tool_name":"` + step.tool + `"}`
 		if err := hook("codex", strings.NewReader(input)); err != nil {
@@ -93,6 +96,34 @@ func TestCodexBackgroundTerminal(t *testing.T) {
 			t.Errorf("%s: got %s, want wait", status, got)
 		}
 	}
+}
+
+func TestCodexApprovalAndPlanInput(t *testing.T) {
+	isolated(t)
+	const id = "11111111-1111-7111-8111-111110000000"
+	check := func(event, tool, active, fallback string) {
+		t.Helper()
+		input := `{"session_id":"` + id + `","hook_event_name":"` + event + `","tool_name":"` + tool + `"}`
+		if err := hook("codex", strings.NewReader(input)); err != nil {
+			t.Fatal(err)
+		}
+		for title, want := range map[string]string{
+			"⠙ Working": active, "Thinking": active, "Waiting": active,
+			"Reviewing": active, "Waiting for background terminal": active,
+			"[ ! ] Action Required": "wait", "[ . ] Action Required": "wait",
+			"Waiting for approval": "wait", "Custom": fallback,
+		} {
+			if got := codexState(title + " | " + id); got != want {
+				t.Errorf("%s %s with %s: got %s, want %s", event, tool, title, got, want)
+			}
+		}
+	}
+	check("PermissionRequest", "Bash", "run", "wait")
+	check("PostToolUse", "Bash", "run", "run")
+	check("PreToolUse", "request_user_input", "wait", "wait")
+	check("PostToolUse", "request_user_input", "run", "run")
+	check("PreToolUse", "ExitPlanMode", "wait", "wait")
+	check("PostToolUse", "ExitPlanMode", "run", "run")
 }
 
 func TestEvents(t *testing.T) {
@@ -171,6 +202,14 @@ esac`
 // real agent, reading any user credentials or contacting a model.
 func TestForegroundHelper(t *testing.T) {
 	if os.Getenv("TN_FOREGROUND_TEST") == "1" {
+		if filepath.Base(os.Args[0]) == "codex" {
+			scan := bufio.NewScanner(os.Stdin)
+			for scan.Scan() {
+				// Redraw the simulated picker, then signal the completed frame.
+				_, _ = os.Stdout.WriteString("\033[2J\033[H" + strings.ReplaceAll(scan.Text(), "|", "\n") + "\033]2;rendered\007")
+			}
+			return
+		}
 		time.Sleep(30 * time.Second)
 	}
 }
@@ -302,12 +341,47 @@ func TestTmux(t *testing.T) {
 				}
 			}
 			send("codex", `{"hook_event_name":"PermissionRequest","session_id":"11111111-1111-7111-8111-111110000000"}`)
-			assertState("wait")
+			assertState("run")
 			for _, suffix := range []string{"...", "…"} {
 				if _, err = tmux(ctx, "select-pane", "-t", "%0", "-T", "Thinking | 11111111-1111-7111-8111-11111"+suffix); err != nil {
 					t.Fatal(err)
 				}
-				assertState("wait")
+				assertState("run")
+			}
+			send("codex", `{"hook_event_name":"PreToolUse","tool_name":"request_user_input","session_id":"11111111-1111-7111-8111-111110000000"}`)
+			assertState("wait")
+			send("codex", `{"hook_event_name":"PostToolUse","tool_name":"request_user_input","session_id":"11111111-1111-7111-8111-111110000000"}`)
+			assertState("run")
+			send("codex", `{"hook_event_name":"Stop","session_id":"11111111-1111-7111-8111-111110000000"}`)
+			const planPicker = "  Implement this plan?|||› 1. Yes, implement this plan      Switch to Default and start coding"
+			for _, tc := range []struct{ title, screen, want string }{
+				{"Ready", "  Implement this plan?", "done"},
+				{"Ready", planPicker, "wait"},
+				{"Ready", "  Implement this plan?|||› 2. Yes, clear context and implement", "wait"},
+				{"Ready", "  Implement this plan?|||› 3. No, stay in Plan mode", "wait"},
+				{"Ready", "› 3. No, stay in Plan mode", "done"},
+				{"Ready", "  Plan mode", "done"},
+				{"● Ready", planPicker, "wait"},
+				{"● ⠙ Working", planPicker, "run"},
+				{"● Ready", "  Plan mode", "done"},
+			} {
+				if _, err = tmux(ctx, "send-keys", "-t", "%0", "-l", tc.screen, ";", "send-keys", "-t", "%0", "Enter"); err != nil {
+					t.Fatal(err)
+				}
+				for {
+					title, err := tmux(ctx, "display-message", "-p", "-t", "%0", "#{pane_title}")
+					if err != nil {
+						t.Fatal(err)
+					}
+					if strings.TrimSpace(string(title)) == "rendered" {
+						break
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+				if _, err = tmux(ctx, "select-pane", "-t", "%0", "-T", tc.title+" | 11111111-1111-7111-8111-11111..."); err != nil {
+					t.Fatal(err)
+				}
+				assertState(tc.want)
 			}
 		}
 	}

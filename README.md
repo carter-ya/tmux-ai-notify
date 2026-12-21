@@ -188,7 +188,9 @@ source-file -q ~/.local/share/tmux-notify/tmux.conf
 | `○` 浅灰 | IDLE | 已查看、空闲或中断 |
 | `?` 深灰 | UNKNOWN | 已检测到工具，暂时无法判断状态 |
 
-Codex 等待后台命令结束时，标题中的 [`Waiting`](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/chatwidget/statusline_state.rs#L257-L269) 仍计为运行中。只有标题明确提示需要操作，或匹配到该线程的提问、授权事件时，才显示 `!`。
+Codex 自动审批或[等待后台命令](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/chatwidget/statusline_state.rs#L257-L269)时仍显示运行中。标题为 `Working`、`Thinking`、`Waiting` 等运行状态时，单独收到 `PermissionRequest` 不会亮红灯。需要手动授权时，Codex 的 `Action Required` 标题会触发 `!`。如果能匹配线程但无法识别标题状态，仍使用该线程的 hook 事件判断。
+
+计划模式下，生成计划时显示运行中，等待你回答问题或选择[是否执行计划](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__plan_implementation_popup.snap)时显示 `!`。确认框关闭后，继续执行会显示运行中，留在计划模式则恢复本轮完成或空闲状态。
 
 设置 `NO_COLOR=1` 可关闭颜色，终端中的状态符号和任务名仍会显示。手动执行 `status` 时保留纯文本。将 `list`、`watch` 输出重定向到文件或管道时，沿用原有纯文本列，不读取任务名索引，也不输出标题和项目目录。
 
@@ -329,7 +331,9 @@ WAIT 表示可能需要审批或回答问题，RUN 表示执行中，DONE 表示
 
 ## 数据和测试
 
-不抓取终端正文。工具只从 hook 输入中解析状态匹配需要的字段。Codex 原生 hook 在用户缓存目录的 `tmux-notify/codex/` 中以完整线程 ID 为文件名记录状态，SessionEnd 尝试清除。Claude 和 agy 使用窗格选项 `@tmux_notify`。SSH 快照包含会话名、窗口与窗格编号、Agent 名和状态，不包含标题、线程 ID、提示词、命令参数或输出。会话名本身可能含项目名。
+不抓取终端正文。Codex 的计划确认框可能仍显示 `Ready`。仅在前台 Codex 标题为空闲或完成状态时，tmux 在本地窗格内匹配 `Implement this plan?` 和选中的菜单项，只返回状态，不传出或保存屏幕文本。若窗口太窄导致选项截断或 Codex 更改了英文文案，可能无法识别该确认框。
+
+工具只从 hook 输入中解析状态匹配需要的字段。Codex 原生 hook 在用户缓存目录的 `tmux-notify/codex/` 中以完整线程 ID 为文件名记录状态，SessionEnd 尝试清除。Claude 和 agy 使用窗格选项 `@tmux_notify`。SSH 快照包含会话名、窗口与窗格编号、Agent 名和状态，不包含标题、线程 ID、提示词、命令参数或输出。会话名本身可能含项目名。
 
 ```sh
 make build

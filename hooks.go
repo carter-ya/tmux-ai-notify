@@ -118,6 +118,11 @@ func hook(agent string, input io.Reader) error {
 		return nil
 	}
 	if agent == "codex" {
+		// Only explicit questions can override a running title. A
+		// PermissionRequest may be handled entirely by auto-review.
+		if state == "wait" && h.Event == "PreToolUse" {
+			state = "wait:input"
+		}
 		return recordCodex(h.Session, state)
 	}
 	// A background process also inherits TMUX_PANE. Evaluate the foreground

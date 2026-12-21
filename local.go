@@ -106,7 +106,20 @@ func local(ctx context.Context) (Snapshot, error) {
 	return localSession(ctx, "")
 }
 
-const paneFormat = "#{pane_id}\t#{pane_dead}\t#{pane_current_command}\t#{" + paneOption + "}\t#{window_index}.#{pane_index}\t#{session_name}\t#{s/[^a-zA-Z0-9 .|…-]/ /:pane_title}\t#{@tn_read}"
+// Normalize status prefixes (including the microphone and spinner) before
+// both the plan picker check and the Go title parser.
+const paneStatusTitle = "#{s/[^a-zA-Z0-9 .|…-]/ /:pane_title}"
+
+// Codex's post-turn plan picker can leave the title at Ready after Stop.
+// Match both the heading and selected option inside tmux. No screen text
+// leaves the server, and running panes skip the screen searches entirely.
+const codexPlanPrompt = "#{?#{==:#{b:pane_current_command},codex}," +
+	"#{?#{m/ri:^[ .]*(Ready|Idle|Done|Completed)( |$)," + paneStatusTitle + "}," +
+	"#{?#{C/r:^ *Implement this plan[?] *$}," +
+	"#{C/r:^ *› [1-3][.] (Yes. (implement this plan|clear context and implement)|No. stay in Plan mode)},0},0},0}"
+
+const paneFormat = "#{pane_id}\t#{pane_dead}\t#{pane_current_command}\t#{" + paneOption + "}\t#{window_index}.#{pane_index}\t#{session_name}\t" +
+	"#{?" + codexPlanPrompt + ",Action Required," + paneStatusTitle + "}\t#{@tn_read}"
 
 func localSession(ctx context.Context, session string) (Snapshot, error) {
 	args := []string{"list-panes", "-F", paneFormat}

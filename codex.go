@@ -60,18 +60,23 @@ func recordCodex(id, state string) error {
 }
 
 func eventForThread(prefix string) string {
-	state, _ := threadRecord(prefix)
-	return state
+	return threadRecord(prefix).state
 }
 
-func threadRecord(prefix string) (string, string) {
+type codexEvent struct {
+	state      string
+	input      bool
+	completion string
+}
+
+func threadRecord(prefix string) codexEvent {
 	dir, err := codexDir()
 	if err != nil {
-		return "", ""
+		return codexEvent{}
 	}
 	files, err := os.ReadDir(dir)
 	if err != nil {
-		return "", ""
+		return codexEvent{}
 	}
 	// A shortened title must match exactly one recorded thread.
 	var id string
@@ -80,22 +85,23 @@ func threadRecord(prefix string) (string, string) {
 			continue
 		}
 		if id != "" {
-			return "", ""
+			return codexEvent{}
 		}
 		id = f.Name()
 	}
 	if id == "" {
-		return "", ""
+		return codexEvent{}
 	}
 	data, err := os.ReadFile(filepath.Join(dir, id))
-	state, _, _ := strings.Cut(string(data), ":")
+	state, detail, _ := strings.Cut(string(data), ":")
 	if err != nil || !validState(state) {
-		return "", ""
+		return codexEvent{}
 	}
+	event := codexEvent{state: state, input: state == "wait" && detail == "input"}
 	if state == "done" {
-		return state, digest([]byte(id + ":" + string(data)))
+		event.completion = digest([]byte(id + ":" + string(data)))
 	}
-	return state, ""
+	return event
 }
 
 func codexState(title string) string {
@@ -105,37 +111,37 @@ func codexState(title string) string {
 
 func codexCompletion(title string) (string, string) {
 	status, thread, _ := strings.Cut(title, " | ")
-	event, completion := "", ""
+	var event codexEvent
 	if m := titleID.FindStringSubmatch(thread); m != nil {
-		event, completion = threadRecord(m[1])
+		event = threadRecord(m[1])
 	}
 	// Action Required can blink between [ ! ] and [ . ]. tmux's pane
 	// format replaces the brackets and exclamation mark with spaces.
 	// Local pane labels also see the raw progress spinner.
 	switch strings.ToLower(strings.TrimLeft(strings.TrimSpace(status), "[!.] ●"+string(spinner))) {
 	case "ready", "idle":
-		if event == "done" || event == "error" {
-			return event, completion
+		if event.state == "done" || event.state == "error" {
+			return event.state, event.completion
 		}
-		return "idle", completion
+		return "idle", ""
 	case "thinking", "working", "running", "generating", "compacting", "reviewing",
 		"waiting", "waiting for background terminal":
-		// Codex shortens WaitingForBackgroundTerminal to "Waiting" in
-		// the title. Only a matching prompt or approval hook needs input.
-		if event == "wait" {
-			return "wait", completion
+		// "Waiting" includes background terminals. Bare wait records
+		// (including legacy ones) cannot distinguish automatic approval.
+		if event.input {
+			return "wait", ""
 		}
-		return "run", completion
+		return "run", ""
 	case "waiting for input", "needs input", "approval", "needs approval", "waiting for approval",
 		"action required":
-		return "wait", completion
+		return "wait", ""
 	case "done", "completed":
-		return "done", completion
+		return "done", event.completion
 	case "error", "failed":
-		return "error", completion
+		return "error", ""
 	}
-	if event != "" {
-		return event, completion
+	if event.state != "" {
+		return event.state, event.completion
 	}
-	return "unknown", completion
+	return "unknown", ""
 }
