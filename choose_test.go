@@ -48,6 +48,59 @@ func TestPaneMenuSelection(t *testing.T) {
 	}
 }
 
+func TestPaneMenuReadShortcut(t *testing.T) {
+	m := paneMenu{}
+	for _, state := range states {
+		m.rows = append(m.rows, Pane{ID: "%1", State: state})
+	}
+	text := m.render(8)
+	header, _, _ := strings.Cut(text, "\033[2;1H")
+	header = strings.TrimPrefix(header, "\033[H\033[2J")
+	if !strings.Contains(clipTitle(header, 32), "r 标记已读 (仅 DONE)  ? 帮助") || !strings.Contains(header, "R 改名") {
+		t.Fatal(header)
+	}
+	if !strings.Contains(text, "\033[8;1H1/6  %1  |  AI WAIT 1") {
+		t.Fatal(text)
+	}
+	m.editing = true
+	if strings.Contains(m.render(8), "r 标记已读") {
+		t.Fatal("advertised a shortcut while typing a window name")
+	}
+}
+
+func TestPaneMenuHelp(t *testing.T) {
+	m := paneMenu{rows: []Pane{{State: "run"}, {State: "done"}}, cursor: 1}
+	for _, back := range []string{"?", "\x1b"} {
+		if m.helpKey("r") || !m.helpKey("?") {
+			t.Fatal("unexpected list key handling")
+		}
+		text := m.render(20)
+		for _, hint := range []string{"返回列表", "标记已读", "修改窗口名", "Ctrl+U", "跳转到窗格"} {
+			if !strings.Contains(text, hint) {
+				t.Fatal(text)
+			}
+		}
+		if m.animate() != "" || m.helpKey("q") || m.helpKey("\x03") {
+			t.Fatal("help allowed spinner updates or blocked closing the popup")
+		}
+		for _, key := range []string{"r", "R", "\r", "\x1b[<0;1;3M", "\x1b[B"} {
+			if !m.helpKey(key) {
+				t.Fatalf("key %q reached the list", key)
+			}
+		}
+		if text := m.render(4); !strings.Contains(text, "↑/↓ 滚动") || strings.Contains(text, "标记已读") {
+			t.Fatal(text)
+		}
+		if !m.helpKey(back) || m.help || m.cursor != 1 || !strings.Contains(m.render(8), "STATE") {
+			t.Fatal("did not return to the selected row")
+		}
+	}
+	m.refresh(Snapshot{})
+	if !strings.Contains(m.render(8), "? 帮助") || !m.helpKey("?") || !strings.Contains(m.render(8), "快捷键") {
+		t.Fatal("help unavailable on an empty list")
+	}
+}
+
 func TestPaneTitle(t *testing.T) {
 	for _, tc := range []struct{ window, title, project, want string }{
 		{"清算", "Thinking | 11111111-1111-7111-8111-11111...", "ledger", "清算 · ledger"},
@@ -183,16 +236,16 @@ func TestPopupRename(t *testing.T) {
 	call("new-window", "-d", "-n", "其他", "exec sleep 30")
 	call("select-pane", "-t", "%1", "-T", "Thinking")
 	m := paneMenu{rows: []Pane{{ID: "%1"}}, editing: true}
-	for _, b := range []byte("-订单q错\x7f#{pane_id};\r") {
+	for _, b := range []byte("-订单q?错\x7f#{pane_id};\r") {
 		m.editKey(ctx, string([]byte{b}))
 	}
 	get := func() string { return call("display-message", "-t", "%1", "-p", "#{window_name} #{pane_title}") }
-	if got := get(); got != "-订单q#{pane_id}; Thinking" || m.editing {
+	if got := get(); got != "-订单q?#{pane_id}; Thinking" || m.editing {
 		t.Fatal(got, m.notice)
 	}
 	m.editing, m.input = true, "不要保存"
 	m.editKey(ctx, "\x1b")
-	if m.editing || get() != "-订单q#{pane_id}; Thinking" {
+	if m.editing || get() != "-订单q?#{pane_id}; Thinking" {
 		t.Fatal("cancel failed")
 	}
 }

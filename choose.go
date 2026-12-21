@@ -19,10 +19,45 @@ type paneMenu struct {
 	rows                   []Pane
 	titles                 map[string]string
 	cursor, first, visible int
+	help                   bool
+	helpOffset             int
 	editing                bool
 	input, notice          string
 	frame                  int
 	color                  bool
+}
+
+var paneHelp = []string{
+	"r             标记已读 (仅 DONE)",
+	"↑/↓ 或 k/j    选择上一项或下一项",
+	"滚轮          上下移动选择",
+	"Enter 或点击  跳转到窗格",
+	"R             修改窗口名",
+	"  Enter       保存窗口名",
+	"  Esc/Ctrl+C  取消改名",
+	"  Backspace   删除末尾字符",
+	"  Ctrl+U      清空输入",
+	"?             打开或关闭帮助",
+	"Esc           返回列表，在列表中关闭弹窗",
+	"q 或 Ctrl+C   关闭弹窗",
+}
+
+// Consume list actions while help is open, even when panes refresh behind it.
+func (m *paneMenu) helpKey(key string) bool {
+	if key == "?" || (m.help && key == "\x1b") {
+		m.help, m.helpOffset = !m.help, 0
+		return true
+	}
+	if !m.help || key == "q" || key == "\x03" {
+		return false
+	}
+	switch key {
+	case "\x1b[A", "\x1bOA", "k":
+		m.helpOffset--
+	case "\x1b[B", "\x1bOB", "j":
+		m.helpOffset++
+	}
+	return true
 }
 
 func (m *paneMenu) refresh(s Snapshot) {
@@ -44,12 +79,33 @@ func (m *paneMenu) render(height int) string {
 		m.first, m.visible = 0, 0
 		return b.String() + "请放大终端窗口，Esc 退出"
 	}
+	if m.help {
+		m.first, m.visible = 0, 0
+		n := min(len(paneHelp), height-1)
+		m.helpOffset = max(0, min(m.helpOffset, len(paneHelp)-n))
+		b.WriteString("快捷键  |  ? / Esc 返回列表")
+		if n < len(paneHelp) {
+			b.WriteString("  ↑/↓ 滚动")
+		}
+		for _, line := range paneHelp[m.helpOffset : m.helpOffset+n] {
+			b.WriteString("\r\n" + line)
+		}
+		return b.String()
+	}
 	m.visible = min(len(m.rows), height-3)
 	m.first = max(0, min(m.first, len(m.rows)-m.visible, m.cursor))
 	if m.visible > 0 && m.cursor >= m.first+m.visible {
 		m.first = m.cursor - m.visible + 1
 	}
-	fmt.Fprintf(&b, "%s  |  ↑/↓ 选择  Enter 或点击跳转  r 已读  R 改窗口名  Esc 关闭", summary([]machine{{data: Snapshot{Panes: m.rows}}}))
+	// Keep shortcuts visible even when the state counts fill a narrow popup.
+	counts := summary([]machine{{data: Snapshot{Panes: m.rows}}})
+	if m.editing {
+		b.WriteString(counts)
+	} else if len(m.rows) == 0 {
+		b.WriteString(counts + "  |  ? 帮助  Esc 关闭")
+	} else {
+		b.WriteString("r 标记已读 (仅 DONE)  ? 帮助  ↑/↓ 选择  Enter 跳转  R 改名  Esc 关闭")
+	}
 	b.WriteString("\033[2;1H  STATE     AGENT    SESSION:WIN.PANE  窗口名 · 标题 / 项目")
 	if len(m.rows) == 0 {
 		b.WriteString("\033[3;1H当前没有正在运行的 AI 工具")
@@ -80,6 +136,7 @@ func (m *paneMenu) render(height int) string {
 	} else if m.rows[m.cursor].State == "unknown" {
 		b.WriteString("  ? 状态未知，检查标题和通知钩子，无需重启 tmux")
 	}
+	b.WriteString("  |  " + counts)
 	return b.String()
 }
 
@@ -246,6 +303,9 @@ func choosePane(ctx context.Context, client string) error {
 			if menu.editing {
 				menu.editKey(ctx, key)
 				refresh = !menu.editing
+				continue
+			}
+			if menu.helpKey(key) {
 				continue
 			}
 			menu.notice = ""

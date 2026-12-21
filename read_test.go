@@ -11,9 +11,12 @@ const tmuxWithPopupFocus = "#{>=:#{s/^next-//:version},3.6}"
 
 func TestReadRequiresContinuousFocus(t *testing.T) {
 	fields := strings.Split("42 /dev/pts/7 $1 0 off xterm - - %1 1 attached,focused,UTF-8 30 55 1 0 2 1", " ")
+	if got := focusedViewer(fields).timeout; got != 30*time.Second {
+		t.Fatalf("custom timeout = %v", got)
+	}
 	fields[11] = ""
 	v := focusedViewer(fields)
-	if v.timeout != 30*time.Second || v.interval != 2*time.Second {
+	if v.timeout != 10*time.Second || v.interval != 2*time.Second {
 		t.Fatal(v)
 	}
 	for i, value := range map[int]string{3: "1", 8: "", 9: "0", 10: "attached,UTF-8", 11: "0", 12: "out", 13: "", 14: "1"} {
@@ -29,7 +32,7 @@ func TestReadRequiresContinuousFocus(t *testing.T) {
 	}
 	start := time.Unix(100, 0)
 	prev := "in"
-	for i := 0; i < 30; i += 2 {
+	for i := 0; i < 10; i += 2 {
 		var read bool
 		prev, read = viewProgress(prev, "55", "first", start.Add(time.Duration(i)*time.Second), v.timeout, v.interval)
 		if read {
@@ -41,10 +44,10 @@ func TestReadRequiresContinuousFocus(t *testing.T) {
 		after                    int
 		want                     bool
 	}{
-		{prev, "55", "first", 30, true},
-		{"in", "55", "first", 30, false},
-		{prev, "77", "first", 30, false},
-		{prev, "55", "second", 30, false},
+		{prev, "55", "first", 10, true},
+		{"in", "55", "first", 10, false},
+		{prev, "77", "first", 10, false},
+		{prev, "55", "second", 10, false},
 		{prev, "55", "first", 100, false},
 	} {
 		if _, got := viewProgress(tc.record, tc.stay, tc.completion, start.Add(time.Duration(tc.after)*time.Second), v.timeout, v.interval); got != tc.want {

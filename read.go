@@ -77,7 +77,7 @@ func focusedViewer(f []string) viewer {
 	if !slices.Contains(flags, "focused") || slices.Contains(flags, "active-pane") {
 		return viewer{}
 	}
-	seconds := 30
+	seconds := 10
 	if f[11] != "" {
 		n, err := strconv.ParseInt(f[11], 10, 32)
 		if err != nil || n <= 0 {
