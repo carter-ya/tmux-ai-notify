@@ -45,7 +45,7 @@ func configServer(t *testing.T) (context.Context, func(...string) string) {
 func TestConfigGlobalScopeAndReload(t *testing.T) {
 	ctx, call := configServer(t)
 	call("new-session", "-d", "-s", "other", "exec sleep 30")
-	const global = `GLOBAL #[fg=blue]#{session_name} #H "$HOME" '$SHELL'` + "\n"
+	const global = `GLOBAL #[fg=blue]#{session_name} #H "$HOME" '$SHELL' \$literal ${VAR} $1` + "\n"
 	call("set-option", "-g", "status-right", global)
 	call("set-option", "-g", "status-interval", "15")
 	call("set-option", "-g", "status-right-length", "40")

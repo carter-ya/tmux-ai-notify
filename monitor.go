@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -24,6 +25,22 @@ type machine struct {
 	problem string
 }
 
+const maxSnapshotBytes = 1 << 20
+
+// Bound memory while ssh is still running, before JSON decoding.
+type snapshotOutput struct {
+	data     bytes.Buffer
+	tooLarge bool
+}
+
+func (s *snapshotOutput) Write(p []byte) (int, error) {
+	if len(p) > maxSnapshotBytes-s.data.Len() {
+		s.tooLarge = true
+		return 0, fmt.Errorf("snapshot exceeds %d bytes", maxSnapshotBytes)
+	}
+	return s.data.Write(p)
+}
+
 func remote(ctx context.Context, host string) (Snapshot, error) {
 	if !destination.MatchString(host) {
 		return Snapshot{}, fmt.Errorf("invalid SSH host")
@@ -31,7 +48,12 @@ func remote(ctx context.Context, host string) (Snapshot, error) {
 	const command = `if [ -x "$HOME/.local/bin/tmux-notify" ]; then exec "$HOME/.local/bin/tmux-notify" snapshot; else exec tmux-notify snapshot; fi`
 	cmd := exec.CommandContext(ctx, "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "-o", "StrictHostKeyChecking=yes", "--", host, command)
 	cmd.WaitDelay = time.Second
-	raw, err := cmd.Output()
+	var output snapshotOutput
+	cmd.Stdout = &output
+	err := cmd.Run()
+	if output.tooLarge {
+		return Snapshot{}, fmt.Errorf("snapshot exceeds %d bytes", maxSnapshotBytes)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return Snapshot{}, ctx.Err()
@@ -42,7 +64,7 @@ func remote(ctx context.Context, host string) (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("SSH or remote command failed")
 	}
 	var s Snapshot
-	if json.Unmarshal(raw, &s) != nil || s.Panes == nil {
+	if json.Unmarshal(output.data.Bytes(), &s) != nil || s.Panes == nil {
 		return Snapshot{}, fmt.Errorf("invalid snapshot")
 	}
 	for _, p := range s.Panes {

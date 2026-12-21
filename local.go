@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -27,13 +28,31 @@ type Snapshot struct {
 	Panes []Pane `json:"panes"`
 }
 
+var escapedVariable = regexp.MustCompile(`\\(\$[A-Za-z_{])`)
+
 func tmux(ctx context.Context, args ...string) ([]byte, error) {
+	// Saved binding and hook strings were captured from tmux output.
+	// Preserve the command listing itself for comparison with those strings.
+	show := len(args) > 1 && args[0] == "show-options" &&
+		slices.Contains([]string{"status-right", "@tn_binding", "@tn_detach"}, args[len(args)-1])
 	if socket := os.Getenv("TMUX_NOTIFY_SOCKET"); socket != "" {
 		args = append([]string{"-S", socket}, args...)
 	}
-	cmd := exec.CommandContext(ctx, "tmux", args...)
+	// Keep tab-separated output intact even under an SSH session with LANG=C.
+	cmd := exec.CommandContext(ctx, "tmux", append([]string{"-u"}, args...)...)
 	cmd.WaitDelay = time.Second
-	return cmd.Output()
+	out, err := cmd.Output()
+	// Undo the extra escaping added by tmux 3.4 when reading stored options.
+	if err == nil && show && bytes.Contains(out, []byte(`\$`)) {
+		probe, probeErr := tmux(ctx, "display-message", "-p", "$x")
+		if probeErr != nil {
+			return nil, probeErr
+		}
+		if string(probe) == "\\$x\n" {
+			out = escapedVariable.ReplaceAll(out, []byte("$1"))
+		}
+	}
+	return out, err
 }
 
 func parsePanes(raw string) []Pane {

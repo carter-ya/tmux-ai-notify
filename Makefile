@@ -1,7 +1,7 @@
 .PHONY: build test install uninstall dist
 
 build:
-	go build -o bin/tmux-notify .
+	go build -trimpath -o bin/tmux-notify .
 
 test:
 	go test ./...

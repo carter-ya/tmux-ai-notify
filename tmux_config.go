@@ -11,7 +11,6 @@ import (
 // list-keys changes its column widths when other bindings are added.
 // Ignore padding before the command but preserve its exact arguments.
 var bindingPrefix = regexp.MustCompile(`^bind-key[[:space:]]+-T[[:space:]]+prefix[[:space:]]+N[[:space:]]+`)
-var bindingDisplay = regexp.MustCompile(`(?m)^\S*[ \t]+N[ \t]+(.+)$`)
 
 func currentBinding(ctx context.Context) string {
 	// Some tmux versions suppress single-result lists when detached. Include
@@ -41,9 +40,17 @@ func bindingUnannotated(ctx context.Context, command string) bool {
 	}
 	// On older tmux, -Na displays the note or, for unannotated keys, the
 	// command. If we cannot verify the binding, leave it alone.
-	notes, err := tmux(ctx, "list-keys", "-N", "-a")
-	display := bindingDisplay.FindSubmatch(notes)
-	return err == nil && len(display) == 2 && string(display[1]) == command
+	// With a single key tmux 3.6 may omit the separator after N, and
+	// suppress the line altogether unless the table is named explicitly.
+	notes, err := tmux(ctx, "list-keys", "-N", "-a", "-T", "prefix")
+	if err == nil {
+		for _, line := range strings.Split(string(notes), "\n") {
+			if display, ok := strings.CutPrefix(line, "N"); ok && strings.TrimLeft(display, " \t") == command {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Undo only the live options installed by our snippet. Re-sourcing a user's

@@ -16,9 +16,56 @@ DONE      macbook           claude   %5     web:0.1
 
 ## 安装和卸载
 
-每台机器独立安装。需要 tmux 和想监控的 CLI 在 PATH 中可执行。建议使用支持弹窗的 tmux 3.3+，已验证 tmux 3.7b。二进制安装包不需要 Go、Python、Node 或 sudo。源码安装需要 Go 1.22+。
+每台机器独立安装。需要 tmux 和想监控的 CLI 在 PATH 中可执行。建议使用支持弹窗的 tmux 3.3+，已在 tmux 3.4、3.6 和 3.7b 上运行测试。二进制安装包不需要 Go、Python、Node 或 sudo。源码安装建议使用 Go 1.27.5 或更新的安全补丁版本，默认允许 Go 自动选择工具链时会读取 `go.mod` 中的 `toolchain` 设置。
 
-**macOS** 解压与你的芯片匹配的安装包，双击 **安装.command**，勾选要接入的 Agent。卸载双击 **卸载.command**。这些是本地构建，未做 Apple 开发者签名和公证。
+### 从 GitHub Releases 安装
+
+从 [最新稳定版](https://github.com/carter-ya/tmux-notify/releases/latest) 的 **Assets** 下载对应的安装包和 `SHA256SUMS`。可用 `uname -sm` 查看系统和架构。
+
+| 系统与芯片 | 安装包 |
+| --- | --- |
+| macOS · Apple Silicon | `tmux-notify-darwin-arm64.tar.gz` |
+| macOS · Intel | `tmux-notify-darwin-amd64.tar.gz` |
+| Linux · x86_64 | `tmux-notify-linux-amd64.tar.gz` |
+| Linux · aarch64 / arm64 | `tmux-notify-linux-arm64.tar.gz` |
+
+也可以在终端粘贴以下整段命令，自动选择平台、下载最新稳定版、核对 SHA-256 并启动交互安装。文件会保留在当前目录下新建的子目录中，方便以后卸载。
+
+```sh
+(
+  set -eu
+  case "$(uname -s)" in
+    Darwin) os=darwin ;;
+    Linux) os=linux ;;
+    *) echo "仅支持 macOS 和 Linux" >&2; exit 1 ;;
+  esac
+  case "$(uname -m)" in
+    arm64|aarch64) arch=arm64 ;;
+    x86_64|amd64) arch=amd64 ;;
+    *) echo "仅支持 arm64 和 amd64" >&2; exit 1 ;;
+  esac
+  name="tmux-notify-$os-$arch"
+  base=https://github.com/carter-ya/tmux-notify/releases/latest/download
+  dir=$(mktemp -d "./$name.XXXXXXXX")
+  cd "$dir"
+  curl -fsSL "$base/$name.tar.gz" -o "$name.tar.gz"
+  curl -fsSL "$base/SHA256SUMS" -o SHA256SUMS
+  grep -E "^[0-9a-f]{64}  $name[.]tar[.]gz$" SHA256SUMS > selected.sha256
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -c selected.sha256
+  else
+    shasum -a 256 -c selected.sha256
+  fi
+  tar -xzf "$name.tar.gz"
+  cd "$name"
+  printf '安装包目录 %s\n' "$PWD"
+  ./install.sh
+)
+```
+
+手动下载时，可用 `shasum -a 256 文件名`（macOS）或 `sha256sum 文件名`（Linux）与 `SHA256SUMS` 中对应行核对，一致后再解压。
+
+**macOS** 解压后双击 **安装.command**，勾选要接入的 Agent。卸载双击 **卸载.command**。发布包未做 Apple 开发者签名和公证，系统可能会阻止直接打开。
 
 **Linux 或终端用户** 在解压目录或源码根目录执行以下命令。
 
@@ -182,10 +229,29 @@ WAIT 表示可能需要审批或回答问题，RUN 表示执行中，DONE 表示
 ```sh
 make build
 make test
-make dist   # 生成 macOS / Linux 的 arm64 和 amd64 安装包
+make dist   # 生成四个安装包和 dist/SHA256SUMS
+./verify-dist.sh   # 核对安装包并在临时 HOME 中验证本机安装、升级和卸载
 go test -race ./...
 go vet ./...
-GOOS=linux GOARCH=amd64 go build -o bin/tmux-notify-linux-amd64 .
+GOOS=linux GOARCH=amd64 go build -trimpath -o bin/tmux-notify-linux-amd64 .
 ```
 
 测试使用隔离 tmux 服务、模拟 hook 数据与模拟 SSH 返回值，不使用个人 Agent 配置或连接真实远端。
+
+## 发布版本
+
+[GitHub Actions](.github/workflows/ci.yml) 会在分支推送、拉取请求和手动运行时检查 macOS 与 Linux 上的测试及已知漏洞。Linux 任务交叉编译四个平台，校验通过后上传 `tmux-notify-packages` 构建产物。手动运行只构建，不发布。
+
+正式发布时，先将 `VERSION` 更新为三段数字（例如 `0.1.0`），提交并推送到主分支。确认当前提交和版本无误后执行以下命令。
+
+```sh
+tag="v$(cat VERSION)"
+git tag -a "$tag" -m "tmux-notify $tag"
+git push origin "refs/tags/$tag"
+```
+
+只有推送匹配 `VERSION` 的 `vX.Y.Z` 标签才会触发发布。两套系统的检查都成功后，独立发布任务使用 GitHub 内置令牌创建 Release，附上四个安装包和 `SHA256SUMS`。仓库需允许 Actions 运行和发布任务写入仓库内容。已发布的版本请使用新版本号更新。
+
+## 安全与许可
+
+参见[安全说明](SECURITY.md)和 [MIT 许可证](LICENSE)。安装包附带 Go 和第三方依赖的许可证。

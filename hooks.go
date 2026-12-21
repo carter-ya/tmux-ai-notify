@@ -16,6 +16,8 @@ import (
 // One foreground agent per pane. Command arguments and prompts stay out of tmux.
 const paneOption = "@tmux_notify"
 
+const maxHookBytes = 8 << 20
+
 var events = map[string][]string{
 	"codex":  {"SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "Interrupt", "Stop", "SessionEnd"},
 	"claude": {"SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "StopFailure", "Interrupt", "Stop", "SessionEnd"},
@@ -101,7 +103,14 @@ func hook(agent string, input io.Reader) error {
 		return nil
 	}
 	var h hookInput
-	if err := json.NewDecoder(input).Decode(&h); err != nil {
+	// Read one event without waiting for the calling CLI to close stdin.
+	limited := &io.LimitedReader{R: input, N: maxHookBytes + 1}
+	decoder := json.NewDecoder(limited)
+	err := decoder.Decode(&h)
+	if decoder.InputOffset() > maxHookBytes || (err != nil && limited.N == 0) {
+		return fmt.Errorf("hook event exceeds %d bytes", maxHookBytes)
+	}
+	if err != nil {
 		return err
 	}
 	state := transition(h)
@@ -123,7 +132,7 @@ func hook(agent string, input io.Reader) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
 	defer cancel()
-	_, err := tmux(ctx, "if-shell", "-F", "-t", id, match, action)
+	_, err = tmux(ctx, "if-shell", "-F", "-t", id, match, action)
 	return err
 }
 

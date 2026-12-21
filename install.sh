@@ -6,8 +6,8 @@ if [ -x ./tmux-notify ]; then
     exec ./tmux-notify install "$@"
 fi
 if command -v go >/dev/null 2>&1; then
-    go build -o bin/tmux-notify .
+    go build -trimpath -o bin/tmux-notify .
     exec ./bin/tmux-notify install "$@"
 fi
-echo '源码安装需要 Go 1.22+。也可直接使用对应平台的二进制安装包。' >&2
+echo '源码安装建议使用 Go 1.27.5+。也可直接使用对应平台的二进制安装包。' >&2
 exit 1

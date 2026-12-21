@@ -270,6 +270,7 @@ func TestSessionScopeWithoutSignalSupport(t *testing.T) {
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	t.Setenv("TMUX_NOTIFY_SOCKET", "")
 	const fake = `#!/bin/sh
+[ "$1" = -u ] && shift
 case "$1" in
  list-clients) printf '1234\t/dev/tty1\t$9\t0\tdot\tlinux\t\t\n' ;;
  list-panes)
@@ -288,5 +289,41 @@ esac`
 	}
 	if _, err := os.Stat(filepath.Join(dir, "unexpected-terminal-write")); !os.IsNotExist(err) {
 		t.Fatalf("unexpected terminal write: %v", err)
+	}
+}
+
+func TestHookSizeLimit(t *testing.T) {
+	isolated(t)
+	const id = "11111111-1111-7111-8111-111110000000"
+	const event = `{"hook_event_name":"Stop","session_id":"` + id + `"}`
+	payload := strings.Repeat(" ", maxHookBytes-len(event)) + event
+	if err := hook("codex", strings.NewReader(" "+payload)); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("oversize event: %v", err)
+	}
+	if got := eventForThread(id); got != "" {
+		t.Fatalf("oversize event recorded %q", got)
+	}
+	if err := hook("codex", strings.NewReader(payload)); err != nil || eventForThread(id) != "done" {
+		t.Fatalf("event at limit: %v", err)
+	}
+}
+
+func TestSnapshotSizeLimit(t *testing.T) {
+	dir := isolated(t)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/sh\ncat \"$HOME/response\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const empty = `{"panes":[]}`
+	response := empty + strings.Repeat(" ", maxSnapshotBytes-len(empty))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	put(t, filepath.Join(dir, "response"), response)
+	if _, err := remote(ctx, "sample"); err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(dir, "response"), response+" ")
+	if _, err := remote(ctx, "sample"); err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("oversize snapshot: %v", err)
 	}
 }

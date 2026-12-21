@@ -2,3 +2,16 @@
 /tmux-notify
 .DS_Store
 /dist/
+
+# Local configuration, credentials and installer backups
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+install.json
+*.log
+*.bak
+.tmux-notify-*
