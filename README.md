@@ -153,13 +153,31 @@ sh tmux-notify-install.sh
 
 ## 使用
 
+状态栏示例为 `AI ! 1  ⠋ 2  ✓ 1`。弹窗在符号旁保留状态文字，等待处理和出错的窗格排在前面。符号使用 Unicode，无需安装 Nerd Font。
+
+| 符号 | 状态 | 含义 |
+| --- | --- | --- |
+| `!` 橙色 | WAIT | 等待回答或授权 |
+| `✗` 红色 | ERROR | 执行失败 |
+| `⠋` 黄色 | RUN | 正在执行，弹窗中旋转显示 |
+| `✓` 绿色 | DONE | 本轮完成 |
+| `○` 浅灰 | IDLE | 空闲或中断 |
+| `?` 深灰 | UNKNOWN | 已检测到工具，暂时无法判断状态 |
+
+设置 `NO_COLOR=1` 可关闭颜色。弹窗和状态栏仍显示符号。手动执行 `status` 或重定向 `list`、`watch` 的输出时保留纯文本。
+
 ```sh
 ~/.local/bin/tmux-notify demo
 ~/.local/bin/tmux-notify list
 ~/.local/bin/tmux-notify watch
 ```
 
-- tmux 状态栏按当前 session 汇总所有窗口。在全局 status-right 前添加摘要，设置全局刷新间隔为两秒、右侧宽度至少 80。已有会话局部覆盖时保留该会话的设置，因此自定义 status-right 的会话可能不会显示摘要。**前缀键 + 大写 N** 打开本机列表，已有 N 绑定时保留原绑定。Ctrl+C 退出弹窗。
+- **前缀键 + 大写 N** 打开本机列表，弹窗省略 HOST 列。按 ↑/↓ 选择，Enter 跳转到对应窗格，Esc、q 或 Ctrl+C 关闭。跳转只影响打开弹窗的客户端。升级时，安装器会把旧版创建且未被改动的 `watch` 快捷键更新为交互弹窗，保留用户自定义或加过注释的绑定。
+- **查看任务名** 时，弹窗显示 tmux 窗口名和窗格标题，例如 `清算算法 · 修复订单状态`。如果 Codex 只显示状态和线程 ID，弹窗会从本机 `$CODEX_HOME/session_index.jsonl`（默认 `~/.codex/session_index.jsonl`）读取唯一匹配的最新会话名。索引不可用、超过 8 MiB 或 ID 有歧义时，用项目目录名补充。不会读取对话正文，也不会把标题或目录加入 SSH 快照。
+- **修改窗口名** 时，选中一行按 `r`，输入新名称，Backspace 删除末尾字符，Ctrl+U 清空，Enter 保存，Esc 取消。Delete、方向键和功能键不会写入名称。同一窗口的分屏共用窗口名，手动命名会关闭该窗口的自动重命名。要单独修改 Codex 会话名，可在对应的 Codex 中输入 `/rename 新名称`。
+- **鼠标操作** 需要终端支持鼠标。可用 `tmux set -g mouse on` 开启，安装器不会更改这个开关。tmux 3.7 及以上版本在专用按键未被占用时，支持左键点击状态栏的 AI 摘要打开弹窗。也可用快捷键打开弹窗，再用滚轮选择、点击行跳转。
+- **tmux 3.4–3.6** 无法可靠读取鼠标绑定的注释，默认保留 `MouseDown1Status`，请用前缀键 + 大写 N 打开弹窗。若该键仍是默认命令且没有自定义注释，可在 tmux 配置中的 `# >>> tmux-notify >>>` 行之前添加 `set -g @tmux_notify_legacy_mouse on`，重新加载配置后即可点击摘要。启用此选项会替换默认绑定，旧版 tmux 无法恢复原注释。
+- tmux 状态栏按当前 session 汇总所有窗口。`AI ? 7` 表示检测到 7 个尚未识别状态的 AI 窗格，可用 `~/.local/bin/tmux-notify list` 查看说明。在全局 status-right 前添加摘要，设置全局刷新间隔为两秒、右侧宽度至少 80。已有会话局部覆盖时保留该会话的设置，因此自定义 status-right 的会话可能不会显示摘要。
 - 手动运行 `status`、`list` 或 `watch` 显示整个 tmux 服务的状态，在 tmux 外默认读取默认服务。用 `TMUX_NOTIFY_SOCKET=/path/to/socket` 指定其他服务。安装和卸载只刷新当前服务，其他已运行的服务需分别重新加载或下次启动时生效。
 - 默认配置入口是 `~/.tmux.conf`。若它不存在且已使用 XDG 的 `tmux/tmux.conf`，安装器沿用该文件。配置内容可见 [tmux.conf](examples/tmux.conf)。
 

@@ -454,6 +454,8 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			unload(live)
 		} else if _, err = tmux(live, "source-file", paths["snippet"]); err != nil {
 			fmt.Fprintln(os.Stderr, "配置已写入，当前 tmux 未能加载，请检查 tmux 版本。")
+		} else if snapshot, err := local(live); err == nil {
+			printExistingPanes(os.Stdout, snapshot)
 		}
 	}
 	if remove {
@@ -467,6 +469,19 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		printInstallResult(os.Stdout, m.Agents, selected, previousVersion, state.old != nil, changed)
 	}
 	return nil
+}
+
+func printExistingPanes(out io.Writer, snapshot Snapshot) {
+	unknown := 0
+	for _, pane := range snapshot.Panes {
+		if pane.State == "unknown" {
+			unknown++
+		}
+	}
+	if unknown > 0 {
+		fmt.Fprintf(out, "当前 tmux 服务中检测到 %d 个 AI 窗格，其中 %d 个状态暂未识别。\n", len(snapshot.Panes), unknown)
+		fmt.Fprintln(out, "若状态栏显示 ?，可先重启一个对应窗格里的 AI 工具，无需重启 tmux。")
+	}
 }
 
 func cleanCache() {

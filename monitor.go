@@ -14,6 +14,31 @@ import (
 )
 
 var states = []string{"wait", "error", "run", "done", "idle", "unknown"}
+var stateMarks = map[string]struct {
+	icon  string
+	color int // xterm-256 palette, shared with tmux
+}{
+	"wait":    {"!", 208},
+	"error":   {"✗", 203},
+	"run":     {"⠋", 220},
+	"done":    {"✓", 78},
+	"idle":    {"○", 250},
+	"unknown": {"?", 245},
+}
+var spinner = []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+
+func stateIcon(state string, frame int, color bool) string {
+	mark := stateMarks[state]
+	icon := mark.icon
+	if state == "run" {
+		icon = string(spinner[frame%len(spinner)])
+	}
+	if !color {
+		return icon
+	}
+	return fmt.Sprintf("\033[38;5;%dm%s\033[39m", mark.color, icon)
+}
+
 var destination = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.@:-]*$`)
 var windowPane = regexp.MustCompile(`^[0-9]+\.[0-9]+$`)
 
@@ -148,6 +173,28 @@ func clean(s string) string {
 }
 
 func summary(machines []machine) string {
+	return formatSummary(machines, func(state string, n int) string {
+		label := strings.ToUpper(state)
+		if state == "unknown" {
+			label = "?"
+		}
+		return fmt.Sprintf("%s %d", label, n)
+	})
+}
+
+// Emit tmux styles only for the installed status job. Keep shell output,
+// window titles and machine-readable snapshots free of formatting.
+func statusSummary(s Snapshot, frame int, color bool) string {
+	return formatSummary([]machine{{data: s}}, func(state string, n int) string {
+		part := fmt.Sprintf("%s %d", stateIcon(state, frame, false), n)
+		if !color {
+			return part
+		}
+		return fmt.Sprintf("#[push-default]#[bg=colour235,fg=colour%d] %s #[default]#[pop-default]", stateMarks[state].color, part)
+	})
+}
+
+func formatSummary(machines []machine, part func(string, int) string) string {
 	counts := make(map[string]int)
 	var missing, pending int
 	for _, m := range machines {
@@ -166,7 +213,7 @@ func summary(machines []machine) string {
 	var parts []string
 	for _, s := range states {
 		if n := counts[s]; n > 0 {
-			parts = append(parts, fmt.Sprintf("%s %d", strings.ToUpper(s), n))
+			parts = append(parts, part(s, n))
 		}
 	}
 	if missing > 0 {
@@ -183,18 +230,30 @@ func summary(machines []machine) string {
 
 func table(machines []machine, color bool) string {
 	var b strings.Builder
+	var unknownCodex, unknownOther bool
 	fmt.Fprintf(&b, "%s\n\n", summary(machines))
-	fmt.Fprintf(&b, "%-8s  %-16s  %-7s  %-5s  %s\n", "STATE", "HOST", "AGENT", "PANE", "SESSION:WINDOW.PANE")
-	colors := map[string]string{"wait": "1;33", "run": "36", "done": "32", "idle": "90", "error": "1;31", "unknown": "35"}
+	width := 8
+	if color {
+		width = 9
+	}
+	fmt.Fprintf(&b, "%-*s  %-16s  %-7s  %-5s  %s\n", width, "STATE", "HOST", "AGENT", "PANE", "SESSION:WINDOW.PANE")
+	frame := int(time.Now().Unix() % int64(len(spinner)))
 	for _, state := range states {
 		label := fmt.Sprintf("%-8s", strings.ToUpper(state))
 		if color {
-			label = "\033[" + colors[state] + "m" + label + "\033[0m"
+			label = fmt.Sprintf("%s %-7s", stateIcon(state, frame, true), strings.ToUpper(state))
 		}
 		for _, m := range machines {
 			for _, p := range m.data.Panes {
 				if p.State != state {
 					continue
+				}
+				if state == "unknown" {
+					if p.Agent == "codex" {
+						unknownCodex = true
+					} else {
+						unknownOther = true
+					}
 				}
 				fmt.Fprintf(&b, "%s  %-16s  %-7s  %-5s  %s:%s\n", label, clean(m.name), p.Agent, p.ID, clean(p.Session), clean(p.Window))
 			}
@@ -203,9 +262,19 @@ func table(machines []machine, color bool) string {
 	for _, m := range machines {
 		switch {
 		case m.problem != "":
-			fmt.Fprintf(&b, "%-8s  %-16s  %s\n", "—", clean(m.name), clean(m.problem))
+			fmt.Fprintf(&b, "%-*s  %-16s  %s\n", width, "—", clean(m.name), clean(m.problem))
 		case len(m.data.Panes) == 0:
-			fmt.Fprintf(&b, "%-8s  %-16s  no agent panes\n", "—", clean(m.name))
+			fmt.Fprintf(&b, "%-*s  %-16s  no agent panes\n", width, "—", clean(m.name))
+		}
+	}
+	if unknownCodex || unknownOther {
+		b.WriteString("\n? 表示已检测到工具，但暂时无法判断状态（UNKNOWN）。\n")
+		b.WriteString("若工具在安装前就已运行，先重启对应窗格里的工具，无需重启 tmux。\n")
+		if unknownCodex {
+			b.WriteString("Codex 请检查 /hooks 和窗格标题中的状态与线程 ID。\n")
+		}
+		if unknownOther {
+			b.WriteString("Claude Code 或 Antigravity 请检查通知钩子是否已加载，再观察下一次操作。\n")
 		}
 	}
 	return b.String()

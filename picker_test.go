@@ -70,6 +70,42 @@ func TestPickerCancelledContext(t *testing.T) {
 	}
 }
 
+func TestPopupRenameSpecialKeys(t *testing.T) {
+	ctx, call := configServer(t)
+	for _, tc := range []struct{ name, keys, want string }{
+		{"delete", "ABC\x1b[3~DEF", "ABCDEF"},
+		{"navigation", "甲\x1b[5~\x1b[6~\x1b[1;5D\x1b[H乙", "甲乙"},
+		{"function keys", "a\x1bOP\x1bO1;2Q\x1b[15~\x1b[[Ab", "ab"},
+		{"extended keys", "c\x1b[97;5:1u\x1b[27;5;13~d", "cd"},
+		{"mouse and paste", "e\x1b[<0;3;10M" + pasteStart + "abc\r\n" + pasteEnd + "f", "ef"},
+		{"long CSI", "g\x1b[" + strings.Repeat("1;", 40) + "5~h", "gh"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, w, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			_, err = io.WriteString(w, tc.keys+"\r")
+			w.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := paneMenu{rows: []Pane{{ID: "%0"}}, editing: true}
+			for m.editing {
+				key, err := pickerKey(ctx, int(r.Fd()))
+				if err != nil {
+					t.Fatal(err)
+				}
+				m.editKey(ctx, key)
+			}
+			if got := call("display-message", "-t", "%0", "-p", "#{window_name}"); got != tc.want {
+				t.Fatalf("got %q, want %q (%s)", got, tc.want, m.notice)
+			}
+		})
+	}
+}
+
 func TestIncrementalInstallAfterCLIAppears(t *testing.T) {
 	home, p := sandboxHome(t, "codex")
 	put(t, p["claude"], `{"theme":"dark"}`)

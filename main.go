@@ -35,6 +35,26 @@ const usage = `tmux-notify — monitor foreground AI agents in tmux
 
 Hosts are SSH aliases. Local panes are always included. Put options before hosts.`
 
+// The popup targets switch-client -c, not a direct write to the tty. Accept
+// any terminal attached to this server, including a Linux virtual console.
+func chooserClient(ctx context.Context, args []string) (string, error) {
+	if len(args) != 1 || args[0] == "" {
+		return "", fmt.Errorf("expected a tmux client tty")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	cs, err := clients(ctx)
+	if err != nil {
+		return "", fmt.Errorf("list tmux clients: %w", err)
+	}
+	for _, c := range cs {
+		if c.tty == args[0] {
+			return c.tty, nil
+		}
+	}
+	return "", fmt.Errorf("no attached tmux client on %q", args[0])
+}
+
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		args = []string{"list"}
@@ -48,6 +68,12 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "install", "uninstall":
 		return setup(ctx, args)
+	case "choose":
+		client, err := chooserClient(ctx, args[1:])
+		if err != nil {
+			return err
+		}
+		return choosePane(ctx, client)
 	case "clear-tab":
 		if len(args) != 2 {
 			return fmt.Errorf("expected a client tty")
@@ -82,7 +108,12 @@ func run(ctx context.Context, args []string) error {
 				fmt.Println("AI ?")
 				return err
 			}
-			fmt.Println(summary([]machine{{data: s}}))
+			if len(args) == 2 {
+				frame := int(time.Now().Unix() / 2 % int64(len(spinner)))
+				fmt.Println(statusSummary(s, frame, os.Getenv("NO_COLOR") == ""))
+			} else {
+				fmt.Println(summary([]machine{{data: s}}))
+			}
 			return nil
 		}
 		if err != nil {

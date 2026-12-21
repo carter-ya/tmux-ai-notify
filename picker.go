@@ -142,10 +142,10 @@ func pickerRows(options []string, checked []bool, cursor int) string {
 }
 
 // Poll so a signal can cancel an idle prompt and restore terminal settings.
-// Wait briefly for the rest of an arrow key after its Escape prefix.
+// Wait briefly for the rest of a special key after its Escape prefix.
 func pickerKey(ctx context.Context, fd int) (string, error) {
 	fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
-	var key [len(pasteStart)]byte
+	var key [32]byte
 	n, pasted := 0, false
 	pendingInterrupt := false
 	for {
@@ -168,7 +168,8 @@ func pickerKey(ctx context.Context, fd int) (string, error) {
 			}
 			continue
 		}
-		read, err := unix.Read(fd, key[n:n+1])
+		var input [1]byte
+		read, err := unix.Read(fd, input[:])
 		if err == unix.EINTR || err == unix.EAGAIN {
 			continue
 		}
@@ -178,23 +179,26 @@ func pickerKey(ctx context.Context, fd int) (string, error) {
 		if read == 0 {
 			return "", io.EOF
 		}
-		n++
+		b := input[0]
 		// An interrupted escape sequence or missing paste-end marker must
 		// not trap the user in raw mode.
-		if key[n-1] == 3 && !pasted {
+		if b == 3 && !pasted {
 			return "\x03", nil
 		}
-		if key[n-1] == 27 {
-			key[0] = 27
-			n = 1
+		if b == 27 {
+			n = 0
 		}
+		if n < len(key) {
+			key[n] = b
+		}
+		n++
 		// Bracketed pastes can span reads and contain newlines or hotkeys.
 		// Only the end marker matters. Never store or echo the pasted text.
 		if pasted {
 			// A literal Ctrl+C inside a paste is data. Only cancel an
 			// incomplete paste if input goes quiet after the interrupt.
-			pendingInterrupt = key[n-1] == 3
-			if key[n-1] != pasteEnd[n-1] {
+			pendingInterrupt = b == 3
+			if b != pasteEnd[n-1] {
 				n = 0
 			}
 			if n == len(pasteEnd) {
@@ -202,12 +206,33 @@ func pickerKey(ctx context.Context, fd int) (string, error) {
 			}
 			continue
 		}
+		// CSI and SS3 keys, including SGR mouse reports, may have parameters
+		// before the final byte. Consume even unsupported keys in one piece
+		// so their suffixes cannot be typed into a window name.
+		if key[0] == 27 {
+			if n == 1 {
+				continue
+			}
+			if key[1] == '[' || key[1] == 'O' {
+				if n == 2 || (b >= 0x20 && b <= 0x3f) {
+					continue
+				}
+				if n == 3 && key[1] == '[' && b == '[' { // Linux console F1–F5.
+					continue
+				}
+			}
+		}
+		if n > len(key) {
+			// Discard oversized sequences only after consuming the final byte.
+			n = 0
+			continue
+		}
 		seq := string(key[:n])
 		if seq == pasteStart {
 			pasted = true
 			n = 0
-		} else if !strings.HasPrefix(pasteStart, seq) && seq != "\x1bO" {
-			return seq, nil
+			continue
 		}
+		return seq, nil
 	}
 }

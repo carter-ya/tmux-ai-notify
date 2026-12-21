@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -28,29 +29,53 @@ func currentBinding(ctx context.Context) string {
 }
 
 func bindingUnannotated(ctx context.Context, command string) bool {
-	// The formatted list also works on a detached server when the only
-	// binding left in the root and prefix tables is N.
-	keys, err := tmux(ctx, "list-keys", "-F", "#{key_table} #{key_string} #{key_note}")
+	return keyUnannotated(ctx, "prefix", "N", command)
+}
+
+func keyUnannotated(ctx context.Context, table, key, command string) bool {
+	// Test emptiness in tmux because a note can start with a newline.
+	// List all tables to avoid suppressed single results on detached servers.
+	keys, err := tmux(ctx, "list-keys", "-F", "#{key_table} #{key_string} #{==:#{key_note},}")
 	if err == nil {
-		for _, line := range strings.Split(string(keys), "\n") {
-			if note, ok := strings.CutPrefix(line, "prefix N "); ok {
-				return note == ""
-			}
-		}
+		return slices.Contains(strings.Split(string(keys), "\n"), table+" "+key+" 1")
 	}
-	// On older tmux, -Na displays the note or, for unannotated keys, the
-	// command. If we cannot verify the binding, leave it alone.
-	// With a single key tmux 3.6 may omit the separator after N, and
-	// suppress the line altogether unless the table is named explicitly.
-	notes, err := tmux(ctx, "list-keys", "-N", "-a", "-T", "prefix")
-	if err == nil {
-		for _, line := range strings.Split(string(notes), "\n") {
-			if display, ok := strings.CutPrefix(line, "N"); ok && strings.TrimLeft(display, " \t") == command {
-				return true
-			}
-		}
+	// tmux 3.4-3.6 omit mouse bindings entirely from -Na. Only the
+	// explicit opt-in authorizes restoring the recorded default there.
+	if table == "root" && key == "MouseDown1Status" {
+		opt, err := tmux(ctx, "show-options", "-gqv", "@tmux_notify_legacy_mouse")
+		return err == nil && strings.TrimSuffix(string(opt), "\n") == "on"
 	}
-	return false
+	// A single-key listing joins N directly to the command on 3.4-3.6.
+	// Notes have a separator even if the note equals the command.
+	notes, err := tmux(ctx, "list-keys", "-Na", "-T", table, key)
+	return err == nil && string(notes) == key+command+"\n"
+}
+
+func removeMouseBinding(ctx context.Context, saved, previous string) {
+	if !strings.Contains(saved, "tmux-notify choose") {
+		return
+	}
+	key := "MouseDown1Control7"
+	if previous != "" {
+		if previous != "select-window -t =" && previous != "switch-client -t =" {
+			return
+		}
+		key = "MouseDown1Status"
+	}
+	keys, err := tmux(ctx, "list-keys")
+	if err != nil {
+		return
+	}
+	prefix := regexp.MustCompile(`(?m)^bind-key[ \t]+-T[ \t]+root[ \t]+` + key + `[ \t]+(.+)$`)
+	m := prefix.FindSubmatch(keys)
+	if len(m) != 2 || string(m[1]) != saved || !keyUnannotated(ctx, "root", key, saved) {
+		return
+	}
+	if previous == "" {
+		_, _ = tmux(ctx, "unbind-key", "-n", key)
+	} else {
+		_, _ = tmux(ctx, "bind-key", "-n", key, strings.Fields(previous)[0], "-t", "=")
+	}
 }
 
 // Undo only the live options installed by our snippet. Re-sourcing a user's
@@ -60,15 +85,22 @@ func unload(ctx context.Context) {
 		b, _ := tmux(ctx, args...)
 		return strings.TrimSuffix(string(b), "\n")
 	}
-	const prefix = `#(TMUX_NOTIFY_SOCKET=#{q:socket_path} "$HOME/.local/bin"/tmux-notify status #{client_pid})  `
+	const status = `#(TMUX_NOTIFY_SOCKET=#{q:socket_path} "$HOME/.local/bin"/tmux-notify status #{client_pid})`
 	right := get("show-options", "-gv", "status-right")
-	if strings.HasPrefix(right, prefix) {
+	for _, prefix := range []string{status + "  ", "#[range=control|7]" + status + "#[range=right]  ", "#[range=user|tn-ai]" + status + "#[range=right]  "} {
+		if !strings.HasPrefix(right, prefix) {
+			continue
+		}
 		right = strings.TrimPrefix(right, prefix)
 		if strings.HasSuffix(right, ";") {
 			right = strings.TrimSuffix(right, ";") + `\;`
 		}
 		_, _ = tmux(ctx, "set-option", "-g", "status-right", right)
+		break
 	}
+	removeMouseBinding(ctx, get("show-options", "-gqv", "@tn_mouse"), get("show-options", "-gqv", "@tn_mouse_prev"))
+	_, _ = tmux(ctx, "set-option", "-gu", "@tn_mouse")
+	_, _ = tmux(ctx, "set-option", "-gu", "@tn_mouse_prev")
 	for _, opt := range []struct{ key, backup, value string }{{"status-interval", "@tn_interval", "2"}, {"status-right-length", "@tn_length", "80"}} {
 		if previous := get("show-options", "-gqv", opt.backup); previous != "" && get("show-options", "-gv", opt.key) == opt.value {
 			_, _ = tmux(ctx, "set-option", "-g", opt.key, previous)
