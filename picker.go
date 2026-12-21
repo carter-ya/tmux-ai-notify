@@ -63,7 +63,7 @@ const pasteStart, pasteEnd = "\x1b[200~", "\x1b[201~"
 
 func runPicker(ctx context.Context, fd int, out io.Writer, available, installed []string) ([]string, error) {
 	if len(installed) != 0 {
-		fmt.Fprintf(out, "已接入并保留  %s\r\n", strings.Join(installed, ", "))
+		fmt.Fprintf(out, "已接入并保留  %s\r\n", agentList(installed))
 	}
 	title, options := pickerOptions(available, installed)
 	fmt.Fprintf(out, "%s\r\n  ↑/↓ 移动   空格勾选   A 全选/清空\r\n  Enter 确认   Esc 取消\r\n\r\n", title)
@@ -127,7 +127,6 @@ func runPicker(ctx context.Context, fd int, out io.Writer, available, installed 
 }
 
 func pickerRows(options []string, checked []bool, cursor int) string {
-	labels := map[string]string{"codex": "Codex CLI", "claude": "Claude Code", "agy": "Antigravity (agy)"}
 	var rows strings.Builder
 	for i, name := range options {
 		pointer, box := " ", "[ ]"
@@ -137,7 +136,7 @@ func pickerRows(options []string, checked []bool, cursor int) string {
 		if checked[i] {
 			box = "[x]"
 		}
-		fmt.Fprintf(&rows, "\r\x1b[2K%s %s %s\r\n", pointer, box, labels[name])
+		fmt.Fprintf(&rows, "\r\x1b[2K%s %s %s\r\n", pointer, box, agentLabels[name])
 	}
 	return rows.String()
 }

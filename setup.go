@@ -45,9 +45,9 @@ func selectAgents(ctx context.Context, request string, installed []string, in io
 			return selected, err
 		}
 		for i, name := range available {
-			fmt.Fprintf(out, "  %d. %s\n", i+1, name)
+			fmt.Fprintf(out, "  %d. %s\n", i+1, agentLabels[name])
 		}
-		fmt.Fprint(out, "选择要接入的 Agent（输入编号或名称，逗号分隔，all 全选，回车取消）> ")
+		fmt.Fprint(out, "选择要接入的工具（输入编号或命令名，逗号分隔，all 全选，回车取消）> ")
 		line, err := bufio.NewReader(in).ReadString('\n')
 		if err != nil && err != io.EOF {
 			return nil, err
@@ -97,6 +97,7 @@ type manifest struct {
 }
 
 type change struct {
+	kind      string
 	path      string
 	old, next []byte
 	mode      os.FileMode
@@ -363,7 +364,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			if err := checkOrphans(paths); err != nil {
 				return err
 			}
-			return fmt.Errorf("尚未安装 tmux-notify，请先运行 install")
+			return fmt.Errorf("尚未安装 tmux-notify，请去掉 --upgrade 后重新运行安装命令")
 		}
 		request = strings.Join(m.Agents, ",")
 	}
@@ -386,7 +387,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			return err
 		}
 		if remove {
-			fmt.Println("没有已管理的安装，无需卸载。")
+			fmt.Println("未找到 tmux-notify 安装记录，无需卸载。")
 			return nil
 		}
 	}
@@ -419,6 +420,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		if err != nil {
 			return err
 		}
+		c.kind = kind
 		changes = append(changes, c)
 	}
 	if !remove {
@@ -433,20 +435,10 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			return err
 		}
 	}
+	state.kind = "state"
 	changes = append(changes, state)
-	if !remove && state.old != nil && previousVersion != appVersion {
-		if previousVersion == "" {
-			previousVersion = "未标版本"
-		}
-		fmt.Printf("tmux-notify %s → %s\n", previousVersion, appVersion)
-	}
-	for _, c := range changes {
-		if !same(c.old, c.next) {
-			fmt.Println("  ", c.path)
-		}
-	}
 	if *dry {
-		fmt.Println("仅预览，未写入任何文件。")
+		printPreview(os.Stdout, home, changes)
 		return nil
 	}
 	if err = ctx.Err(); err != nil {
@@ -469,14 +461,10 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			cleanCache()
 		}
 		_ = os.Remove(shareDir(home))
-		fmt.Println("已卸载 tmux-notify。重新启动使用中的 Agent 后生效。")
+		fmt.Printf("tmux-notify 已卸载。若 %s 正在运行，请重启以停止通知。\n", agentList(m.Agents))
 	} else {
-		fmt.Printf("tmux-notify %s 已接入 %s，Tab 模式 %s。请重启本次选择的 Agent。\n", appVersion, strings.Join(m.Agents, ", "), m.Tab)
-		fmt.Println("以后安装新的 CLI 后，运行 ~/.local/bin/tmux-notify install 即可追加接入。")
-		if slices.Contains(selected, "codex") {
-			fmt.Println("在 Codex 中打开 /hooks 审核并信任新增命令。")
-		}
-		fmt.Println("卸载请从原安装包或源码目录运行 ./uninstall.sh")
+		changed := slices.ContainsFunc(changes, func(c change) bool { return !same(c.old, c.next) })
+		printInstallResult(os.Stdout, m.Agents, selected, previousVersion, state.old != nil, changed)
 	}
 	return nil
 }

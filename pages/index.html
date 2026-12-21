@@ -40,6 +40,10 @@
     button:hover{background:#004e3c}
     .links{flex-wrap:wrap;gap:10px 24px}
     .links a:first-child{display:flex;gap:7px;align-items:center}
+    details{margin-top:22px;border-top:1px solid var(--border);padding-top:18px}
+    summary{cursor:pointer;color:var(--green);font-weight:600}
+    details p{margin-top:12px}
+    details .command{margin:8px 0 16px}
     footer{border-top:1px solid var(--border);padding:22px 0;color:var(--muted);font:13px var(--mono)}
     @media(max-width:830px){
       .wrap{max-width:580px}.intro{grid-template-columns:1fr;gap:30px;padding:34px 0}
@@ -87,23 +91,40 @@
         <a href="https://github.com/carter-ya/tmux-notify/blob/main/pages/install.sh">查看脚本源码</a>
         <a href="https://github.com/carter-ya/tmux-notify/releases/latest">下载稳定版</a>
       </div>
+      <details>
+        <summary>已安装？查看升级和卸载命令</summary>
+        <p>在任意目录运行即可，无需源码或原安装包。加上 <strong>--dry-run</strong> 可以先预览文件变更。</p>
+        <p><strong>升级到最新稳定版</strong></p>
+        <div class="command">
+          <code>curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade</code>
+          <button hidden type="button" aria-live="polite">复制升级命令</button>
+        </div>
+        <p><strong>卸载 tmux-notify</strong></p>
+        <div class="command">
+          <code>curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall</code>
+          <button hidden type="button" aria-live="polite">复制卸载命令</button>
+        </div>
+      </details>
     </section>
     <footer><span>tmux-notify · MIT</span><a href="https://github.com/carter-ya/tmux-notify/blob/main/SECURITY.md">安全说明</a></footer>
   </main>
 </div>
 <script>
-  const button = document.querySelector('button')
-  const command = document.querySelector('#command')
-  button.hidden = false
-  button.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(command.textContent)
-      button.textContent = '已复制'
-    } catch {
-      window.getSelection().selectAllChildren(command)
-      button.textContent = '请手动复制'
+  for (const row of document.querySelectorAll('.command')) {
+    const button = row.querySelector('button')
+    const command = row.querySelector('code')
+    const label = button.textContent
+    button.hidden = false
+    button.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(command.textContent)
+        button.textContent = '已复制'
+      } catch {
+        window.getSelection().selectAllChildren(command)
+        button.textContent = '请手动复制'
+      }
+      setTimeout(() => { button.textContent = label }, 2500)
     }
-    setTimeout(() => { button.textContent = '复制命令' }, 2500)
   }
 </script>
 </body>

@@ -55,7 +55,7 @@ func TestPickerKeys(t *testing.T) {
 			if tail, err := io.ReadAll(r); err != nil || len(tail) != 0 {
 				t.Fatalf("leftover input %q, %v", tail, err)
 			}
-			if tc.name == "only new" && (!strings.Contains(out.String(), "已接入并保留  codex") || strings.Contains(out.String(), "Codex CLI") || !strings.Contains(out.String(), "[x] Claude Code")) {
+			if tc.name == "only new" && (!strings.Contains(out.String(), "已接入并保留  Codex CLI") || strings.Contains(out.String(), "] Codex CLI") || !strings.Contains(out.String(), "[x] Claude Code")) {
 				t.Fatal(out.String())
 			}
 		})

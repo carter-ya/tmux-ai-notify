@@ -28,7 +28,23 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
 
 [安装页面](https://carter-ya.github.io/tmux-notify/) · [下载安装脚本](https://carter-ya.github.io/tmux-notify/install.sh) · [查看脚本源码](pages/install.sh)
 
-脚本识别系统与架构，从 GitHub Releases 下载最新稳定版，校验 SHA-256 后启动交互选择。退出时清理临时目录。选中 Agent 后按 Enter 确认，重启对应 CLI。Codex 还需在 `/hooks` 中审核新增命令。
+脚本会下载并校验最新稳定版。用 ↑/↓ 移动，空格勾选，Enter 确认。安装后在 tmux 中重启选中的工具。使用 Codex 时，输入 `/hooks` 核对并信任 tmux-notify 的命令。
+
+程序装在 `~/.local/bin/tmux-notify`，在任意目录运行 `~/.local/bin/tmux-notify list` 即可查看状态。下载的临时文件会自动清理。**升级和卸载都可以在任意目录运行，无需源码或原安装包。**
+
+**升级到最新稳定版**
+
+```sh
+curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade
+```
+
+**卸载**
+
+```sh
+curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall
+```
+
+脚本会重新下载并校验工具，再根据本机的安装记录清理配置。要先查看哪些文件会改动，可在上述命令末尾加 `--dry-run`。
 
 如需先检查脚本，可在空目录中保存为 `tmux-notify-install.sh`。以下命令先预览接入 Codex 的改动，再运行交互安装。
 
@@ -39,15 +55,7 @@ sh tmux-notify-install.sh --agents codex --dry-run
 sh tmux-notify-install.sh
 ```
 
-非交互环境可用 `sh tmux-notify-install.sh --agents codex,claude --tab auto` 指定接入范围。升级或卸载不需要保留原安装包，任选对应命令执行。
-
-```sh
-# 升级到最新稳定版
-curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade
-
-# 卸载
-curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall
-```
+非交互环境可用 `sh tmux-notify-install.sh --agents codex,claude --tab auto` 指定接入范围。保留了脚本时，也可以直接运行 `sh tmux-notify-install.sh --upgrade` 或 `sh tmux-notify-install.sh --uninstall`。
 
 ### 从 GitHub Releases 手动安装
 
@@ -85,7 +93,7 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --unins
 例如已经接入 Codex，后来安装了 Claude Code 和 agy，勾选 Claude Code 后会看到以下内容。
 
 ```text
-已接入并保留  codex
+已接入并保留  Codex CLI
 选择要新增的 Agent
   ↑/↓ 移动   空格勾选   A 全选/清空
   Enter 确认   Esc 取消
@@ -96,9 +104,9 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --unins
 
 确认后会保留 Codex 和原来的 Tab 模式，只新增 Claude Code，agy 的配置保持原样。没有新增 CLI 时，可以勾选已有接入进行更新。要缩小接入范围，先卸载再重新选择。
 
-### 查看版本和升级
+### 查看版本和手动升级
 
-在**新版安装包的解压目录或新版源码目录**中执行以下命令。升级会使用当前目录的程序，保留已接入的 Agent 和 Tab 模式。未安装的新 Agent 不会自动接入，找不到 CLI 的已有接入会跳过配置更新。
+用 `~/.local/bin/tmux-notify --version` 查看当前版本。[一键安装](#从-github-pages-快速安装)的用户可直接使用上面的在线升级命令。手动升级时，在**新版安装包的解压目录或新版源码目录**中执行以下命令。升级会保留已接入的 Agent 和 Tab 模式。未安装的新 Agent 不会自动接入，找不到 CLI 的已有接入会跳过配置更新。
 
 ```sh
 ./install.sh --upgrade --dry-run
@@ -112,7 +120,7 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --unins
 
 ### 命令行选项
 
-使用管道、终端窗口太小或 `TERM=dumb` 时，安装器改用文本提示，可输入 `1,2`、`codex,claude` 或 `all`，直接回车取消。
+一键安装会尝试从当前终端读取按键。没有交互终端、终端窗口太小或 `TERM=dumb` 时，安装器改用文本提示，可输入 `1,2`、`codex,claude` 或 `all`，直接回车取消。
 
 也可以一次指定接入范围和显示方式。
 
@@ -125,10 +133,13 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --unins
 - 未找到的命令会跳过。没有可接入的 Agent 时不安装、不创建配置。只在显式选择的 Agent 配置中合并 hooks，保留其他处理器。
 - 脚本也能追加接入，例如 `~/.local/bin/tmux-notify install --agents agy`。只有显式指定 `--tab` 才会变更原来的 Tab 模式。
 - 重新启动选中的 CLI。**Codex 要求在 `/hooks` 中审核并信任新增命令**。安装程序不会代为授信。已有 tmux 服务会尝试立即加载当前实例，新服务从配置文件自动加载。
-- 预览只列出计划修改的文件。安装记录和原文件备份保存在 `~/.local/share/tmux-notify/install.json`，权限为 0600，可能含原配置中的敏感值，请勿分享。安装前会检查文件格式及冲突，遇到符号链接或无法安全合并的文件会停止。
+- `--dry-run` 按用途列出预计创建、修改或删除的文件。安装记录和原文件备份保存在 `~/.local/share/tmux-notify/install.json`，权限为 0600，可能含原配置中的敏感值，请勿分享。卸载前请保留该文件。
 - 安装二进制为 `~/.local/bin/tmux-notify`，不会修改 shell 的 PATH。没有在后台启动常驻服务。
+- 安装前会检查文件格式及冲突，遇到符号链接或无法安全合并的文件会停止。
 
-**卸载**，请从新版安装包的解压目录或源码根目录运行下面的脚本。macOS 也可以双击新版包内的 **卸载.command**。脚本使用包内程序或从源码运行，避免执行可能已被替换的已安装文件。
+### 手动卸载
+
+使用[一键安装](#从-github-pages-快速安装)时，直接运行上面的在线卸载命令即可。如果手头有可信的安装包或源码，也可以在解压目录或源码根目录运行下面的脚本。macOS 还可双击包内的 **卸载.command**。脚本使用包内程序或从源码运行，避免执行可能已被替换的已安装文件。
 
 ```sh
 ./uninstall.sh

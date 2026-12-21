@@ -35,9 +35,12 @@ done
 export HOME="$tmp/home" TMUX_NOTIFY_SOCKET="$tmp/absent" PATH="$tmp:$PATH"
 unset TMUX TMUX_PANE XDG_CACHE_HOME XDG_CONFIG_HOME CODEX_HOME CLAUDE_CONFIG_DIR
 mkdir "$HOME"
-printf '#!/bin/sh\nexit 1\n' > "$tmp/codex"
-chmod +x "$tmp/codex"
-"$tmp/$native/install.sh" --agents codex --tab off
+for agent in codex agy; do
+    printf '#!/bin/sh\nexit 1\n' > "$tmp/$agent"
+    chmod +x "$tmp/$agent"
+done
+"$tmp/$native/install.sh" --agents codex --tab off > "$tmp/local.log"
+grep -Fq './uninstall.sh' "$tmp/local.log"
 test "$("$HOME/.local/bin/tmux-notify" --version)" = "tmux-notify $(cat VERSION)"
 "$tmp/$native/install.sh" --upgrade
 "$tmp/$native/uninstall.sh"
@@ -64,12 +67,25 @@ if CORRUPT=yes sh pages/install.sh --agents codex > "$tmp/failed" 2>&1; then
     exit 1
 fi
 test ! -e "$HOME/.local/bin/tmux-notify"
-sh -s -- --agents codex --dry-run < pages/install.sh
+sh -s -- --agents codex --dry-run < pages/install.sh > "$tmp/preview.log"
+grep -Fq '创建 主程序  ~/.local/bin/tmux-notify' "$tmp/preview.log"
+grep -Fq '安装记录和配置备份' "$tmp/preview.log"
 test ! -e "$HOME/.local/bin/tmux-notify"
-sh -s -- --agents codex --tab off < pages/install.sh
+sh -s -- --agents codex,agy < pages/install.sh > "$tmp/online.log"
+grep -Fq 'Codex CLI、Antigravity (agy)' "$tmp/online.log"
+grep -Fq '/hooks' "$tmp/online.log"
+grep -Fq '~/.local/bin/tmux-notify list' "$tmp/online.log"
+grep -Fq 'curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall' "$tmp/online.log"
+if grep -Eq 'uninstall[.]sh|install[.]json|hooks[.]json|[.]tmux[.]conf|原安装包' "$tmp/online.log"; then
+    echo 'Online installation showed local-only instructions or raw file changes' >&2
+    exit 1
+fi
 test "$("$HOME/.local/bin/tmux-notify" --version)" = "tmux-notify $(cat VERSION)"
 sh pages/install.sh --upgrade
-sh pages/install.sh --uninstall
+sh pages/install.sh --uninstall --dry-run > "$tmp/preview.log"
+grep -Fq '删除 主程序' "$tmp/preview.log"
+test -x "$HOME/.local/bin/tmux-notify"
+(cd "$tmp" && sh -s -- --uninstall) < pages/install.sh
 test ! -e "$HOME/.local/bin/tmux-notify"
 test ! -e "$HOME/.local/share/tmux-notify/install.json"
 test -z "$(ls -A "$TMPDIR")"

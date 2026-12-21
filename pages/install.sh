@@ -42,7 +42,12 @@ main() {
     trap 'exit 1' HUP INT TERM
     (
         cd "$tmp"
-        printf '下载 %s\n' "$archive"
+        export TMUX_NOTIFY_INSTALL_SOURCE=pages
+        if [ "$action" = uninstall ]; then
+            echo '正在下载并校验卸载工具…'
+        else
+            echo '正在下载并校验 tmux-notify…'
+        fi
         download SHA256SUMS
         download "$archive"
         # Pass only the selected local filename to the checksum utility.
@@ -50,9 +55,9 @@ main() {
             fail '未找到对应平台的 SHA-256 校验值'
         [ "$(wc -l < selected.sha256)" -eq 1 ] || fail '校验值重复'
         if command -v sha256sum >/dev/null 2>&1; then
-            sha256sum -c selected.sha256
+            sha256sum -c selected.sha256 >/dev/null || fail '安装包校验失败，已停止'
         elif command -v shasum >/dev/null 2>&1; then
-            shasum -a 256 -c selected.sha256
+            shasum -a 256 -c selected.sha256 >/dev/null || fail '安装包校验失败，已停止'
         else
             fail '需要 sha256sum 或 shasum'
         fi

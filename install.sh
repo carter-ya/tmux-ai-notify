@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
+# Only a local bundle or source checkout has a sibling uninstall script.
+export TMUX_NOTIFY_INSTALL_SOURCE=local
 # Release bundles contain the native binary next to this script.
 if [ -x ./tmux-notify ]; then
     exec ./tmux-notify install "$@"
