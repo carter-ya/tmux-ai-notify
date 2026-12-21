@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -147,7 +148,7 @@ func stdoutStyle() reportStyle {
 	return reportStyle{terminal: true, color: os.Getenv("NO_COLOR") == "", width: width}
 }
 
-func dashboard(ctx context.Context, args []string) error {
+func dashboard(ctx context.Context, args []string) (err error) {
 	watch := args[0] == "watch"
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	var title bool
@@ -184,6 +185,14 @@ func dashboard(ctx context.Context, args []string) error {
 	}
 	lastSignal := ""
 	if watch && tty {
+		if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) {
+			var restore func() error
+			ctx, restore, err = watchKeyboard(ctx, fd)
+			if err != nil {
+				return err
+			}
+			defer func() { err = errors.Join(err, restore()) }()
+		}
 		defer func() {
 			if lastSignal != "" {
 				fmt.Print(tabSequence(tab, "", ""))
@@ -210,7 +219,7 @@ func dashboard(ctx context.Context, args []string) error {
 				lastSignal = signal
 			}
 			if title {
-				fmt.Fprintf(&out, "\033]0;%s\a", summary(ms))
+				fmt.Fprintf(&out, "\033]0;%s\a", watchTitle(ms))
 			}
 		}
 		report := table(ms, style)
@@ -224,6 +233,35 @@ func dashboard(ctx context.Context, args []string) error {
 		fmt.Print(out.String())
 	})
 	return nil
+}
+
+// Watch owns its foreground terminal until exit. Drain keystrokes without
+// echoing them or leaving a pasted command for the shell. Raw mode delivers
+// Ctrl+C as a byte, so forward it to the same context used by the pollers.
+func watchKeyboard(parent context.Context, fd int) (context.Context, func() error, error) {
+	state, err := term.MakeRaw(fd)
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx, cancel := context.WithCancel(parent)
+	done := make(chan struct{})
+	fmt.Print("\033[?2004h")
+	go func() {
+		defer close(done)
+		defer cancel()
+		for {
+			key, err := pickerKey(ctx, fd)
+			if err != nil || key == "\x03" {
+				return
+			}
+		}
+	}()
+	return ctx, func() error {
+		cancel()
+		<-done
+		fmt.Print("\033[?2004l")
+		return errors.Join(flushPickerInput(fd), term.Restore(fd, state))
+	}, nil
 }
 
 func main() {

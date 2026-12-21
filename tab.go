@@ -6,8 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 type tabClient struct {
@@ -45,13 +47,12 @@ func tabMode(mode, term string) string {
 	case "color", "dot", "title", "off":
 		return mode
 	case "auto":
-		term = strings.ToLower(term)
-		if strings.Contains(term, "iterm") {
-			return "dot"
+		// SSH often forwards only TERM=xterm-256color. OSC 0 works without
+		// knowing the terminal brand. Use vendor extensions only for iTerm.
+		if strings.Contains(strings.ToLower(term), "iterm") {
+			return "title+dot"
 		}
-		if strings.Contains(term, "warp") {
-			return "title"
-		}
+		return "title"
 	}
 	return "off"
 }
@@ -84,9 +85,25 @@ func tabSignal(ms []machine) string {
 	return ""
 }
 
+// Put the machines that need input first, where short tab labels stay visible.
+func watchTitle(ms []machine) string {
+	var names []string
+	for _, m := range ms {
+		if tabSignal([]machine{m}) == "attention" {
+			names = append(names, clean(m.name))
+		}
+	}
+	if len(names) == 0 {
+		return summary(ms)
+	}
+	return "! " + clipTitle(strings.Join(names, ", "), 60) + " | " + summary(ms)
+}
+
 func tabSequence(mode, signal, host string) string {
 	rgb := map[string]string{"attention": "E05252", "run": "ECA72C", "done": "20AE78"}[signal]
 	switch mode {
+	case "title+dot":
+		return tabSequence("title", signal, host) + tabSequence("dot", signal, host)
 	case "dot":
 		if rgb != "" {
 			rgb = "#" + rgb
@@ -140,43 +157,96 @@ func clearTab(ctx context.Context, path string) {
 		return
 	}
 	f := strings.Fields(string(prev))
-	if len(f) == 3 {
+	if len(f) == 3 || len(f) == 4 {
 		_ = outputTTY(path, tabSequence(f[1], "", ""))
 	}
 	_, _ = tmux(ctx, "set-option", "-gu", key)
+}
+
+// A shell or tmux itself may overwrite the title between status jobs.
+// Refresh titles occasionally without repainting the indicator on every poll.
+const titleRefresh = 15 * time.Second
+
+func tabUpdate(prev string, c tabClient, signal, host string, now time.Time) (data, record string) {
+	mode := tabMode(c.mode, c.terminal)
+	title := mode == "title" || mode == "title+dot"
+	old := strings.Fields(prev)
+	owned := (len(old) == 3 || len(old) == 4) && old[0] == c.pid
+	if mode == "off" || signal == "" && !title {
+		if owned {
+			return tabSequence(old[1], "", ""), ""
+		}
+		return "", ""
+	}
+	if signal == "" {
+		signal = "idle"
+	}
+	record = c.pid + " " + mode + " " + signal
+	if title {
+		record += " " + strconv.FormatInt(now.Unix(), 10)
+	}
+	if owned && old[1] == mode && old[2] == signal {
+		if !title {
+			return "", ""
+		}
+		if len(old) == 4 {
+			sent, err := strconv.ParseInt(old[3], 10, 64)
+			if age := now.Sub(time.Unix(sent, 0)); err == nil && age >= 0 && age < titleRefresh {
+				return "", ""
+			}
+		}
+		return tabSequence("title", signal, host), record
+	}
+	if owned && old[1] != mode {
+		data = tabSequence(old[1], "", "")
+	}
+	return data + tabSequence(mode, signal, host), record
 }
 
 func updateTab(ctx context.Context, c tabClient, signal string) {
 	if !ttyPattern.MatchString(c.tty) {
 		return
 	}
-	mode := tabMode(c.mode, c.terminal)
 	key := tabKey(c.tty)
-	prev, _ := tmux(ctx, "show-options", "-gqv", key)
-	old := strings.Fields(string(prev))
-	if len(old) == 3 && old[0] == c.pid && old[1] != mode {
-		clearTab(ctx, c.tty)
-	}
-	if mode == "off" {
-		return
-	}
-	if signal == "" && mode != "title" {
-		if len(old) == 3 && old[0] == c.pid && old[1] == mode {
-			clearTab(ctx, c.tty)
-		}
-		return
-	}
-	if signal == "" {
-		signal = "idle"
-	}
-	next := c.pid + " " + mode + " " + signal
-	if strings.TrimSpace(string(prev)) == next {
+	prev, err := tmux(ctx, "show-options", "-gqv", key)
+	if err != nil {
 		return
 	}
 	host, _ := os.Hostname()
-	if outputTTY(c.tty, tabSequence(mode, signal, strings.Split(host, ".")[0])) == nil {
+	data, next := tabUpdate(string(prev), c, signal, strings.Split(host, ".")[0], time.Now())
+	if data == "" || outputTTY(c.tty, data) != nil {
+		return
+	}
+	if next == "" {
+		_, _ = tmux(ctx, "set-option", "-gu", key)
+	} else {
 		_, _ = tmux(ctx, "set-option", "-g", key, next)
 	}
+}
+
+// A linked window can appear under multiple sessions. Partition before pane
+// deduplication so the status bar always uses the attached session's indices.
+func tabSnapshots(ctx context.Context, session string) (Snapshot, string, error) {
+	raw, err := tmux(ctx, "list-panes", "-a", "-F", "#{session_id}\t"+paneFormat)
+	if err != nil {
+		return Snapshot{}, "", err
+	}
+	var here, other strings.Builder
+	for _, line := range strings.Split(string(raw), "\n") {
+		id, fields, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		target := &other
+		if id == session {
+			target = &here
+		}
+		target.WriteString(fields)
+		target.WriteByte('\n')
+	}
+	current := activeSnapshot(here.String())
+	signal := tabSignal([]machine{{data: current}, {data: activeSnapshot(other.String())}})
+	return current, signal, nil
 }
 
 func clientStatus(ctx context.Context, pid string) (Snapshot, error) {
@@ -188,9 +258,13 @@ func clientStatus(ctx context.Context, pid string) (Snapshot, error) {
 		if c.pid != pid {
 			continue
 		}
-		s, err := localSession(ctx, c.session)
+		if !ttyPattern.MatchString(c.tty) || tabMode(c.mode, c.terminal) == "off" {
+			updateTab(ctx, c, "")
+			return localSession(ctx, c.session)
+		}
+		s, signal, err := tabSnapshots(ctx, c.session)
 		if err == nil {
-			updateTab(ctx, c, tabSignal([]machine{{data: s}}))
+			updateTab(ctx, c, signal)
 		}
 		return s, err
 	}

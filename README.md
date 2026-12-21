@@ -184,15 +184,33 @@ sh tmux-notify-install.sh
 
 ### Tab 状态
 
+默认每个普通终端 Tab 显示所连接机器的短主机名。标题汇总当前 tmux 服务的**全部会话**，包括没有客户端连接的会话。tmux 底部状态栏仍只统计当前会话。不同用户、不同 tmux socket 和 tmux 外的进程互不汇总。
+
+| 标题示例 | 含义 |
+| --- | --- |
+| `! dev01` | 有 Agent 等待输入、请求授权或执行出错，优先显示 |
+| `> dev01` | 有任务正在运行 |
+| `✓ dev01` | 有任务完成，且没有等待、失败、运行中或未知状态 |
+| `dev01` | 空闲、没有 Agent，或状态无法确认 |
+
+看到 `!` 后，切到对应的 Tab，按前缀键 + 大写 N 查看所有会话，等待交互和出错的窗格排在最前面。
+
 | 安装选项 | 效果 |
 | --- | --- |
-| `--tab auto` | 首次安装默认。识别出 iTerm2 时用原生圆点，Warp 用简短标题，其他终端仅显示 tmux 状态栏 |
+| `--tab auto` | 默认发送简短标题，识别出 iTerm2 时加原生圆点。SSH 不提供终端品牌时也会发送标题 |
 | `--tab dot` | iTerm2 原生圆点，保留标题文字 |
 | `--tab color` | iTerm2 整张 Tab 着色 |
 | `--tab title` | 简短标题，例如 `! dev01`，适合 Warp 或支持 OSC 0 的终端 |
 | `--tab off` | 不写入外层终端标题或颜色 |
 
-红色表示等待或失败，黄色表示运行中，绿色表示本轮已结束且没有未确认状态。空闲或状态不明时清除颜色。状态栏提供详细数量。程序通过 tmux 客户端的终端设备定向写入控制序列，无需打开全局透传。断开或卸载时尽力清除信号，无法找回原先手动设置的颜色或自定义标题。SSH 未传递终端标识时，建议显式选择模式。同一个 tmux 服务连接不同终端时，优先使用客户端报告的类型，缺失时从会话环境推断，可能误判。适用普通 tmux 客户端，未验证嵌套 tmux 和 -CC。
+红色表示等待或失败，黄色表示运行中，绿色表示本轮已结束且没有未确认状态。空闲或状态不明时清除颜色。标题由状态栏任务更新，状态变化后在下次轮询发送，保持不变时约每 15 秒补发一次。通过当前客户端的终端设备写入，无需开启全局透传。断开或卸载时尽力清除提醒，无法还原此前手工设置的颜色或标题。
+
+**看不到标题时**
+
+1. 在运行 Agent 的机器上执行 `~/.local/bin/tmux-notify --version`，确认版本不低于 0.2.3。使用 SSH 时，本地升级不会更新远端。可在远端运行 `curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade --tab auto`。
+2. 在该机器的 tmux 内执行 `tmux show -gv @tn_tab`，确认模式为 `auto` 或 `title`。检查当前会话状态栏是否启用并包含 AI 摘要。若 `set-titles`、其他插件或手动标签名覆盖了标题，请先排除这些设置的影响。
+3. [iTerm2 的 Profiles → General](https://iterm2.com/documentation-preferences-profiles-general.html) 中允许应用修改标题，并在 Title 中包含 Session Name。[Warp](https://docs.warp.dev/terminal/windows/tabs/) 若覆盖标题，请在本机 Warp 的 shell 中先执行 `export WARP_DISABLE_AUTO_TITLE=true`，再连接 SSH。
+4. 同一服务有多个客户端时，程序优先使用各客户端提供的终端类型，缺失时从会话环境推断，圆点可能无法识别。控制模式、嵌套 tmux 和不支持 OSC 0 的终端可能无法显示标题。
 
 [Tab 预览与实验记录](docs/tab-colors.md) 包含独立演示。可在本地 iTerm2 的全新普通标签中执行 `./examples/iterm-tab-preview.sh dot` 或 `./examples/iterm-tab-preview.sh color`。
 
@@ -238,16 +256,14 @@ WAIT 表示可能需要审批或回答问题，RUN 表示执行中，DONE 表示
 
 本机始终包含在内。每台机器独立刷新，默认间隔 3 秒，单次查询超时 5 秒。通过 SSH 非交互调用远端 `~/.local/bin/tmux-notify snapshot`，也支持远端 PATH 中的同名命令。如果远端快照缺少有效会话名或形如 `2.0` 的窗口与窗格编号，整台主机的结果会被排除。连接失败、程序缺失或返回数据有误时，汇总中显示 OFFLINE，列表单独说明。不会自动接受新主机密钥。频繁重连时可在 SSH 配置里启用连接复用。
 
-在 **tmux 外** 的独立终端 Tab 里加 `-title`，可以同时观察多机明细和 Tab 摘要。
+在 **tmux 外** 的独立终端 Tab 里加 `-title`，标题会优先列出等待或出错的机器，例如 `! dev-box, build-box | AI WAIT 2`。交互式 `watch` 不回显按键或粘贴内容，按 Ctrl+C 退出并恢复终端。
 
 ```sh
 ~/.local/bin/tmux-notify watch -title dev-box build-box
 ~/.local/bin/tmux-notify watch -tab dot dev-box build-box   # 也支持 -tab color
 ```
 
-- [iTerm2](https://iterm2.com/documentation-preferences-profiles-general.html) 的 Profiles → General 中，允许应用更改标题，确保标题包含 Session Name。
-- [Warp](https://docs.warp.dev/terminal/windows/tabs/) 若自动覆盖标题，可在本地 shell 中先执行 `export WARP_DISABLE_AUTO_TITLE=true`。
-- 该选项发送 OSC 0，只更新正在运行 watch 的终端页。退出时发送空标题，实际恢复行为取决于终端设置。即使终端不显示动态标题，列表依然可用。
+该选项发送 OSC 0，只更新正在运行 watch 的终端页。退出时发送空标题，实际恢复行为取决于终端设置。即使终端不显示动态标题，列表依然可用。
 
 ## 数据和测试
 

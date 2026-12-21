@@ -94,9 +94,10 @@ func local(ctx context.Context) (Snapshot, error) {
 	return localSession(ctx, "")
 }
 
+const paneFormat = "#{pane_id}\t#{pane_dead}\t#{pane_current_command}\t#{" + paneOption + "}\t#{window_index}.#{pane_index}\t#{session_name}\t#{s/[^a-zA-Z0-9 .|…-]/ /:pane_title}"
+
 func localSession(ctx context.Context, session string) (Snapshot, error) {
-	format := "#{pane_id}\t#{pane_dead}\t#{pane_current_command}\t#{" + paneOption + "}\t#{window_index}.#{pane_index}\t#{session_name}\t#{s/[^a-zA-Z0-9 .|…-]/ /:pane_title}"
-	args := []string{"list-panes", "-F", format}
+	args := []string{"list-panes", "-F", paneFormat}
 	if session == "" {
 		args = append(args, "-a")
 	} else {
@@ -115,12 +116,16 @@ func localSession(ctx context.Context, session string) (Snapshot, error) {
 		}
 		return Snapshot{}, err
 	}
-	panes := parsePanes(string(raw))
+	return activeSnapshot(string(raw)), nil
+}
+
+func activeSnapshot(raw string) Snapshot {
+	panes := parsePanes(raw)
 	if home, err := os.UserHomeDir(); err == nil {
 		if b, err := os.ReadFile(filepath.Join(shareDir(home), "agents")); err == nil {
 			active := strings.Split(strings.TrimSpace(string(b)), ",")
 			panes = slices.DeleteFunc(panes, func(p Pane) bool { return !slices.Contains(active, p.Agent) })
 		}
 	}
-	return Snapshot{Panes: panes}, nil
+	return Snapshot{Panes: panes}
 }

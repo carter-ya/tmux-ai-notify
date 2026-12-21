@@ -223,7 +223,7 @@ func TestInstallRefusesPartialChanges(t *testing.T) {
 }
 
 func TestTab(t *testing.T) {
-	if tabMode("auto", "iTerm.app") != "dot" || tabMode("auto", "WarpTerminal") != "title" || tabMode("auto", "xterm") != "off" {
+	if tabMode("auto", "iTerm.app") != "title+dot" || tabMode("auto", "WarpTerminal") != "title" || tabMode("auto", "xterm") != "title" {
 		t.Fatal("terminal detection")
 	}
 	for _, tc := range []struct{ states, want string }{
