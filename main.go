@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/term"
 )
 
 //go:embed VERSION
@@ -125,15 +127,24 @@ func run(ctx context.Context, args []string) error {
 			{name: "macbook", data: Snapshot{Panes: []Pane{
 				{"api", "1.0", "%2", "codex", "run"},
 				{"web", "0.1", "%5", "claude", "done"},
-			}}},
+			}}, titles: map[string]string{"%2": "接口 · 校验订单状态", "%5": "前端 · 登录页"}},
 			{name: "dev-box", data: Snapshot{Panes: []Pane{{"infra", "2.0", "%2", "claude", "wait"}, {"agent", "0.0", "%7", "agy", "run"}}}},
-		}, false))
+		}, stdoutStyle()))
 		return nil
 	case "watch", "list":
 		return dashboard(ctx, args)
 	default:
 		return fmt.Errorf("unknown command %q\n%s", args[0], usage)
 	}
+}
+
+func stdoutStyle() reportStyle {
+	fd := int(os.Stdout.Fd())
+	if !term.IsTerminal(fd) || os.Getenv("TERM") == "dumb" {
+		return reportStyle{}
+	}
+	width, _, _ := term.GetSize(fd)
+	return reportStyle{terminal: true, color: os.Getenv("NO_COLOR") == "", width: width}
 }
 
 func dashboard(ctx context.Context, args []string) error {
@@ -163,8 +174,8 @@ func dashboard(ctx context.Context, args []string) error {
 			names = append(names, name)
 		}
 	}
-	stat, err := os.Stdout.Stat()
-	tty := err == nil && stat.Mode()&os.ModeCharDevice != 0 && os.Getenv("TERM") != "dumb"
+	style := stdoutStyle()
+	tty := style.terminal
 	if tab != "" && tab != "color" && tab != "dot" {
 		return fmt.Errorf("expected -tab color or -tab dot")
 	}
@@ -184,9 +195,16 @@ func dashboard(ctx context.Context, args []string) error {
 			defer fmt.Print("\033]0;\a")
 		}
 	}
-	monitor(ctx, names, interval, func(ms []machine) {
+	var titles *codexTitles
+	if tty {
+		titles = &codexTitles{}
+	}
+	monitor(ctx, names, interval, titles, func(ms []machine) {
 		var out strings.Builder
 		if watch && tty {
+			style.width, _, _ = term.GetSize(int(os.Stdout.Fd()))
+			// Keep the cursor off the right margin when clearing line tails.
+			style.width = max(0, style.width-1)
 			if signal := tabSignal(ms); tab != "" && signal != lastSignal {
 				out.WriteString(tabSequence(tab, signal, ""))
 				lastSignal = signal
@@ -194,12 +212,15 @@ func dashboard(ctx context.Context, args []string) error {
 			if title {
 				fmt.Fprintf(&out, "\033]0;%s\a", summary(ms))
 			}
-			out.WriteString("\033[H\033[2J")
 		}
-		out.WriteString(table(ms, tty && os.Getenv("NO_COLOR") == ""))
+		report := table(ms, style)
 		if watch {
-			fmt.Fprintf(&out, "\n%s   refresh %s   Ctrl+C to exit\n", time.Now().Format("15:04:05"), interval)
+			report += fmt.Sprintf("\n%s   refresh %s   Ctrl+C to exit\n", time.Now().Format("15:04:05"), interval)
+			if tty {
+				report = watchFrame(report)
+			}
 		}
+		out.WriteString(report)
 		fmt.Print(out.String())
 	})
 	return nil

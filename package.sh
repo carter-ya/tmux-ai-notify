@@ -30,6 +30,7 @@ for os in darwin linux; do
         cp docs/tab-colors.md "$dir/docs/"
         cp "$(go env GOROOT)/LICENSE" "$dir/go-LICENSE"
         cp "$(go list -m -f '{{.Dir}}' github.com/pelletier/go-toml/v2)/LICENSE" "$dir/go-toml-LICENSE"
+        cp "$(go list -m -f '{{.Dir}}' github.com/rivo/uniseg)/LICENSE.txt" "$dir/uniseg-LICENSE"
         for module in sys term; do
             cp "$(go list -m -f '{{.Dir}}' "golang.org/x/$module")/LICENSE" "$dir/x-$module-LICENSE"
         done

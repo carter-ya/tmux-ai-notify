@@ -48,14 +48,14 @@ func TestPaneMenuSelection(t *testing.T) {
 	}
 }
 
-func TestMenuTitle(t *testing.T) {
+func TestPaneTitle(t *testing.T) {
 	for _, tc := range []struct{ window, title, project, want string }{
 		{"清算", "Thinking | 11111111-1111-7111-8111-11111...", "ledger", "清算 · ledger"},
 		{"codex", "Ready", "billing", "billing"},
 		{"日报", "日报", "日报", "日报"},
 		{"优化", "测试\x1b\a", "site", "优化 · 测试??"},
 	} {
-		if got := (&codexTitles{}).menuTitle("codex", tc.window, tc.title, tc.project); got != tc.want {
+		if got := (&codexTitles{}).paneTitle("codex", tc.window, tc.title, tc.project); got != tc.want {
 			t.Errorf("got %q, want %q", got, tc.want)
 		}
 	}
@@ -132,7 +132,7 @@ func TestPopupRespectsCustomMouseBindings(t *testing.T) {
 	}
 }
 
-func TestCodexPopupTitles(t *testing.T) {
+func TestCodexPaneTitles(t *testing.T) {
 	ctx, call := configServer(t)
 	dir := t.TempDir()
 	t.Setenv("CODEX_HOME", dir)
@@ -152,7 +152,7 @@ func TestCodexPopupTitles(t *testing.T) {
 	call("select-pane", "-t", "%0", "-T", "Thinking | "+prefix+"…")
 	var c codexTitles
 	title := func() string {
-		return c.menuTitles(ctx, []Pane{{ID: "%0", Agent: "codex"}})["%0"]
+		return c.paneTitles(ctx, []Pane{{ID: "%0", Agent: "codex"}})["%0"]
 	}
 	save("invalid\n" + record(id, "初稿") + record(id, "结算状态"))
 	if got := title(); got != "清算 · 结算状态" {

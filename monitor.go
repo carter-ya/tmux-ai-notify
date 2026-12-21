@@ -48,6 +48,7 @@ type machine struct {
 	name    string
 	data    Snapshot
 	problem string
+	titles  map[string]string // Local display metadata, never part of a snapshot.
 }
 
 const maxSnapshotBytes = 1 << 20
@@ -101,13 +102,16 @@ func remote(ctx context.Context, host string) (Snapshot, error) {
 	return s, nil
 }
 
-func collect(ctx context.Context, index int, name string) machine {
+func collect(ctx context.Context, index int, name string, titles *codexTitles) machine {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	m := machine{name: name}
 	var err error
 	if index == 0 {
 		m.data, err = local(ctx)
+		if err == nil && titles != nil {
+			m.titles = titles.paneTitles(ctx, m.data.Panes)
+		}
 	} else {
 		m.data, err = remote(ctx, name)
 	}
@@ -118,7 +122,7 @@ func collect(ctx context.Context, index int, name string) machine {
 }
 
 // Each host refreshes independently, so a slow SSH connection can't stall local updates.
-func monitor(ctx context.Context, names []string, interval time.Duration, display func([]machine)) {
+func monitor(ctx context.Context, names []string, interval time.Duration, titles *codexTitles, display func([]machine)) {
 	type update struct {
 		index  int
 		result machine
@@ -129,7 +133,7 @@ func monitor(ctx context.Context, names []string, interval time.Duration, displa
 		machines[i] = machine{name: name, problem: "connecting"}
 		go func() {
 			for {
-				m := collect(ctx, i, name)
+				m := collect(ctx, i, name, titles)
 				select {
 				case results <- update{i, m}:
 				case <-ctx.Done():
@@ -226,56 +230,4 @@ func formatSummary(machines []machine, part func(string, int) string) string {
 		return "AI 0"
 	}
 	return "AI " + strings.Join(parts, "  ")
-}
-
-func table(machines []machine, color bool) string {
-	var b strings.Builder
-	var unknownCodex, unknownOther bool
-	fmt.Fprintf(&b, "%s\n\n", summary(machines))
-	width := 8
-	if color {
-		width = 9
-	}
-	fmt.Fprintf(&b, "%-*s  %-16s  %-7s  %-5s  %s\n", width, "STATE", "HOST", "AGENT", "PANE", "SESSION:WINDOW.PANE")
-	frame := int(time.Now().Unix() % int64(len(spinner)))
-	for _, state := range states {
-		label := fmt.Sprintf("%-8s", strings.ToUpper(state))
-		if color {
-			label = fmt.Sprintf("%s %-7s", stateIcon(state, frame, true), strings.ToUpper(state))
-		}
-		for _, m := range machines {
-			for _, p := range m.data.Panes {
-				if p.State != state {
-					continue
-				}
-				if state == "unknown" {
-					if p.Agent == "codex" {
-						unknownCodex = true
-					} else {
-						unknownOther = true
-					}
-				}
-				fmt.Fprintf(&b, "%s  %-16s  %-7s  %-5s  %s:%s\n", label, clean(m.name), p.Agent, p.ID, clean(p.Session), clean(p.Window))
-			}
-		}
-	}
-	for _, m := range machines {
-		switch {
-		case m.problem != "":
-			fmt.Fprintf(&b, "%-*s  %-16s  %s\n", width, "—", clean(m.name), clean(m.problem))
-		case len(m.data.Panes) == 0:
-			fmt.Fprintf(&b, "%-*s  %-16s  no agent panes\n", width, "—", clean(m.name))
-		}
-	}
-	if unknownCodex || unknownOther {
-		b.WriteString("\n? 表示已检测到工具，但暂时无法判断状态（UNKNOWN）。\n")
-		b.WriteString("若工具在安装前就已运行，先重启对应窗格里的工具，无需重启 tmux。\n")
-		if unknownCodex {
-			b.WriteString("Codex 请检查 /hooks 和窗格标题中的状态与线程 ID。\n")
-		}
-		if unknownOther {
-			b.WriteString("Claude Code 或 Antigravity 请检查通知钩子是否已加载，再观察下一次操作。\n")
-		}
-	}
-	return b.String()
 }

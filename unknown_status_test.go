@@ -14,7 +14,7 @@ func TestUnknownStatusGuidance(t *testing.T) {
 	if got := summary(ms); got != "AI ? 7" {
 		t.Fatal(got)
 	}
-	report := table(ms, false)
+	report := table(ms, reportStyle{})
 	if !strings.Contains(report, "UNKNOWN") || strings.Count(report, "/hooks") != 1 || strings.Contains(report, "Antigravity") {
 		t.Fatal(report)
 	}
@@ -23,7 +23,7 @@ func TestUnknownStatusGuidance(t *testing.T) {
 	if got := summary(ms); got != "AI WAIT 1  ? 6" {
 		t.Fatal(got)
 	}
-	if got := table(ms, true); !strings.Contains(got, "通知钩子") || !strings.Contains(got, "/hooks") {
+	if got := table(ms, reportStyle{terminal: true, color: true}); !strings.Contains(got, "通知钩子") || !strings.Contains(got, "/hooks") {
 		t.Fatal(got)
 	}
 	var out strings.Builder
@@ -36,7 +36,7 @@ func TestUnknownStatusGuidance(t *testing.T) {
 	}
 	out.Reset()
 	printExistingPanes(&out, snap)
-	if out.Len() != 0 || strings.Contains(table(ms, false), "UNKNOWN") || summary(ms) != "AI IDLE 7" {
+	if out.Len() != 0 || strings.Contains(table(ms, reportStyle{}), "UNKNOWN") || summary(ms) != "AI IDLE 7" {
 		t.Fatal("unexpected guidance for known states")
 	}
 }

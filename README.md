@@ -5,11 +5,11 @@
 ```text
 AI WAIT 1  RUN 2  DONE 1
 
-STATE     HOST              AGENT    PANE   SESSION:WINDOW.PANE
-WAIT      dev-box           claude   %2     infra:2.0
-RUN       macbook           codex    %2     api:1.0
-RUN       dev-box           agy      %7     agent:0.0
-DONE      macbook           claude   %5     web:0.1
+STATE      HOST     AGENT    PANE  SESSION:WIN.PANE  窗口名 · 标题 / 项目
+! WAIT     dev-box  claude   %2    infra:2.0
+⠼ RUN      macbook  codex    %2    api:1.0           接口 · 校验订单状态
+⠼ RUN      dev-box  agy      %7    agent:0.0
+✓ DONE     macbook  claude   %5    web:0.1           前端 · 登录页
 ```
 
 上例中，先到 dev-box 处理 infra 会话。已经在该机器的 tmux 中时，可用 `tmux switch-client -t 'infra:2.0'` 跳转。不同机器的 %2 是两个独立窗格。
@@ -164,7 +164,7 @@ sh tmux-notify-install.sh
 | `○` 浅灰 | IDLE | 空闲或中断 |
 | `?` 深灰 | UNKNOWN | 已检测到工具，暂时无法判断状态 |
 
-设置 `NO_COLOR=1` 可关闭颜色。弹窗和状态栏仍显示符号。手动执行 `status` 或重定向 `list`、`watch` 的输出时保留纯文本。
+设置 `NO_COLOR=1` 可关闭颜色，终端中的状态符号和任务名仍会显示。手动执行 `status` 时保留纯文本。将 `list`、`watch` 输出重定向到文件或管道时，沿用原有纯文本列，不读取任务名索引，也不输出标题和项目目录。
 
 ```sh
 ~/.local/bin/tmux-notify demo
@@ -172,8 +172,9 @@ sh tmux-notify-install.sh
 ~/.local/bin/tmux-notify watch
 ```
 
+- **终端列表** 用 `list` 查看一次，`watch` 持续刷新。只看本机时隐藏 HOST，查询多台机器时显示 HOST。只有本机窗格显示任务名，窄终端会把任务名放在下一行。
 - **前缀键 + 大写 N** 打开本机列表，弹窗省略 HOST 列。按 ↑/↓ 选择，Enter 跳转到对应窗格，Esc、q 或 Ctrl+C 关闭。跳转只影响打开弹窗的客户端。升级时，安装器会把旧版创建且未被改动的 `watch` 快捷键更新为交互弹窗，保留用户自定义或加过注释的绑定。
-- **查看任务名** 时，弹窗显示 tmux 窗口名和窗格标题，例如 `清算算法 · 修复订单状态`。如果 Codex 只显示状态和线程 ID，弹窗会从本机 `$CODEX_HOME/session_index.jsonl`（默认 `~/.codex/session_index.jsonl`）读取唯一匹配的最新会话名。索引不可用、超过 8 MiB 或 ID 有歧义时，用项目目录名补充。不会读取对话正文，也不会把标题或目录加入 SSH 快照。
+- **查看任务名** 时，终端列表和弹窗显示 tmux 窗口名和窗格标题，例如 `清算算法 · 修复订单状态`。如果 Codex 只显示状态和线程 ID，程序会从本机 `$CODEX_HOME/session_index.jsonl`（默认 `~/.codex/session_index.jsonl`）读取唯一匹配的最新会话名。索引不可用、超过 8 MiB 或 ID 有歧义时，用项目目录名补充。不会读取对话正文，也不会把标题或目录加入 SSH 快照。
 - **修改窗口名** 时，选中一行按 `r`，输入新名称，Backspace 删除末尾字符，Ctrl+U 清空，Enter 保存，Esc 取消。Delete、方向键和功能键不会写入名称。同一窗口的分屏共用窗口名，手动命名会关闭该窗口的自动重命名。要单独修改 Codex 会话名，可在对应的 Codex 中输入 `/rename 新名称`。
 - **鼠标操作** 需要终端支持鼠标。可用 `tmux set -g mouse on` 开启，安装器不会更改这个开关。tmux 3.7 及以上版本在专用按键未被占用时，支持左键点击状态栏的 AI 摘要打开弹窗。也可用快捷键打开弹窗，再用滚轮选择、点击行跳转。
 - **tmux 3.4–3.6** 无法可靠读取鼠标绑定的注释，默认保留 `MouseDown1Status`，请用前缀键 + 大写 N 打开弹窗。若该键仍是默认命令且没有自定义注释，可在 tmux 配置中的 `# >>> tmux-notify >>>` 行之前添加 `set -g @tmux_notify_legacy_mouse on`，重新加载配置后即可点击摘要。启用此选项会替换默认绑定，旧版 tmux 无法恢复原注释。

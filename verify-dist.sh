@@ -25,6 +25,7 @@ for os in darwin linux; do
             test -x "$dir/卸载.command"
         fi
         for f in VERSION README.md LICENSE SECURITY.md; do cmp "$f" "$dir/$f"; done
+        test -s "$dir/uniseg-LICENSE"
         go version -m "$dir/tmux-notify" > "$tmp/buildinfo"
         grep -q "GOOS=$os$" "$tmp/buildinfo"
         grep -q "GOARCH=$arch$" "$tmp/buildinfo"
