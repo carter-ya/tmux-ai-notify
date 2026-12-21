@@ -199,6 +199,14 @@ func statusSummary(s Snapshot, frame int, color bool) string {
 }
 
 func formatSummary(machines []machine, part func(string, int) string) string {
+	parts := summaryParts(machines, part)
+	if len(parts) == 0 {
+		return "AI 0"
+	}
+	return "AI " + strings.Join(parts, "  ")
+}
+
+func summaryParts(machines []machine, part func(string, int) string) []string {
 	counts := make(map[string]int)
 	var missing, pending int
 	for _, m := range machines {
@@ -226,8 +234,5 @@ func formatSummary(machines []machine, part func(string, int) string) string {
 	if pending > 0 {
 		parts = append(parts, fmt.Sprintf("… %d", pending))
 	}
-	if len(parts) == 0 {
-		return "AI 0"
-	}
-	return "AI " + strings.Join(parts, "  ")
+	return parts
 }

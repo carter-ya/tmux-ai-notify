@@ -85,7 +85,15 @@ func tabSignal(ms []machine) string {
 	return ""
 }
 
-// Put the machines that need input first, where short tab labels stay visible.
+// Keep the running symbol static so the title changes only with the counts.
+func tabSummary(ms []machine) string {
+	parts := summaryParts(ms, func(state string, n int) string {
+		return stateIcon(state, 0, false) + strconv.Itoa(n)
+	})
+	return strings.Join(parts, " ")
+}
+
+// Show all counts before the list of machines that need input.
 func watchTitle(ms []machine) string {
 	var names []string
 	for _, m := range ms {
@@ -93,17 +101,21 @@ func watchTitle(ms []machine) string {
 			names = append(names, clean(m.name))
 		}
 	}
-	if len(names) == 0 {
-		return summary(ms)
+	label := tabSummary(ms)
+	if label == "" {
+		return "AI 0"
 	}
-	return "! " + clipTitle(strings.Join(names, ", "), 60) + " | " + summary(ms)
+	if len(names) > 0 {
+		label += " " + clipTitle(strings.Join(names, ", "), 60)
+	}
+	return label
 }
 
-func tabSequence(mode, signal, host string) string {
+func tabSequence(mode, signal, title string) string {
 	rgb := map[string]string{"attention": "E05252", "run": "ECA72C", "done": "20AE78"}[signal]
 	switch mode {
 	case "title+dot":
-		return tabSequence("title", signal, host) + tabSequence("dot", signal, host)
+		return tabSequence("title", signal, title) + tabSequence("dot", signal, "")
 	case "dot":
 		if rgb != "" {
 			rgb = "#" + rgb
@@ -115,8 +127,7 @@ func tabSequence(mode, signal, host string) string {
 		}
 		return "\033]1337;SetColors=tab=" + rgb + "\007"
 	case "title":
-		prefix := map[string]string{"attention": "! ", "run": "> ", "done": "✓ "}[signal]
-		return "\033]0;" + prefix + clean(host) + "\007"
+		return "\033]0;" + clean(title) + "\007"
 	}
 	return ""
 }
@@ -167,12 +178,14 @@ func clearTab(ctx context.Context, path string) {
 // Refresh titles occasionally without repainting the indicator on every poll.
 const titleRefresh = 15 * time.Second
 
-func tabUpdate(prev string, c tabClient, signal, host string, now time.Time) (data, record string) {
+func tabUpdate(prev string, c tabClient, all Snapshot, host string, now time.Time) (data, record string) {
 	mode := tabMode(c.mode, c.terminal)
-	title := mode == "title" || mode == "title+dot"
+	withTitle := mode == "title" || mode == "title+dot"
+	ms := []machine{{data: all}}
+	signal := tabSignal(ms)
 	old := strings.Fields(prev)
 	owned := (len(old) == 3 || len(old) == 4) && old[0] == c.pid
-	if mode == "off" || signal == "" && !title {
+	if mode == "off" || signal == "" && !withTitle {
 		if owned {
 			return tabSequence(old[1], "", ""), ""
 		}
@@ -182,28 +195,34 @@ func tabUpdate(prev string, c tabClient, signal, host string, now time.Time) (da
 		signal = "idle"
 	}
 	record = c.pid + " " + mode + " " + signal
-	if title {
-		record += " " + strconv.FormatInt(now.Unix(), 10)
+	var title, counts string
+	if withTitle {
+		label := tabSummary(ms)
+		title = strings.TrimSpace(label + " " + host)
+		// Preserve the four-field cache layout for cleanup by older clients.
+		counts = strings.ReplaceAll(label, " ", "")
+		record += " " + strconv.FormatInt(now.Unix(), 10) + ":" + counts
 	}
 	if owned && old[1] == mode && old[2] == signal {
-		if !title {
+		if !withTitle {
 			return "", ""
 		}
 		if len(old) == 4 {
-			sent, err := strconv.ParseInt(old[3], 10, 64)
-			if age := now.Sub(time.Unix(sent, 0)); err == nil && age >= 0 && age < titleRefresh {
+			stamp, previous, ok := strings.Cut(old[3], ":")
+			sent, err := strconv.ParseInt(stamp, 10, 64)
+			if age := now.Sub(time.Unix(sent, 0)); ok && previous == counts && err == nil && age >= 0 && age < titleRefresh {
 				return "", ""
 			}
 		}
-		return tabSequence("title", signal, host), record
+		return tabSequence("title", signal, title), record
 	}
 	if owned && old[1] != mode {
 		data = tabSequence(old[1], "", "")
 	}
-	return data + tabSequence(mode, signal, host), record
+	return data + tabSequence(mode, signal, title), record
 }
 
-func updateTab(ctx context.Context, c tabClient, signal string) {
+func updateTab(ctx context.Context, c tabClient, all Snapshot) {
 	if !ttyPattern.MatchString(c.tty) {
 		return
 	}
@@ -213,7 +232,7 @@ func updateTab(ctx context.Context, c tabClient, signal string) {
 		return
 	}
 	host, _ := os.Hostname()
-	data, next := tabUpdate(string(prev), c, signal, strings.Split(host, ".")[0], time.Now())
+	data, next := tabUpdate(string(prev), c, all, strings.Split(host, ".")[0], time.Now())
 	if data == "" || outputTTY(c.tty, data) != nil {
 		return
 	}
@@ -226,11 +245,12 @@ func updateTab(ctx context.Context, c tabClient, signal string) {
 
 // A linked window can appear under multiple sessions. Partition before pane
 // deduplication so the status bar always uses the attached session's indices.
-func tabSnapshots(ctx context.Context, session string) (Snapshot, string, error) {
+func tabSnapshots(ctx context.Context, session string) (Snapshot, Snapshot, error) {
 	raw, err := tmux(ctx, "list-panes", "-a", "-F", "#{session_id}\t"+paneFormat)
 	if err != nil {
-		return Snapshot{}, "", err
+		return Snapshot{}, Snapshot{}, err
 	}
+	localIDs := make(map[string]bool)
 	var here, other strings.Builder
 	for _, line := range strings.Split(string(raw), "\n") {
 		id, fields, ok := strings.Cut(line, "\t")
@@ -240,13 +260,22 @@ func tabSnapshots(ctx context.Context, session string) (Snapshot, string, error)
 		target := &other
 		if id == session {
 			target = &here
+			pane, _, _ := strings.Cut(fields, "\t")
+			localIDs[pane] = true
 		}
 		target.WriteString(fields)
 		target.WriteByte('\n')
 	}
-	current := activeSnapshot(here.String())
-	signal := tabSignal([]machine{{data: current}, {data: activeSnapshot(other.String())}})
-	return current, signal, nil
+	// parsePanes keeps the first occurrence of each pane ID. Parse once,
+	// with the current session first, so linked panes count only once.
+	all := activeSnapshot(here.String() + other.String())
+	var current Snapshot
+	for _, p := range all.Panes {
+		if localIDs[p.ID] {
+			current.Panes = append(current.Panes, p)
+		}
+	}
+	return current, all, nil
 }
 
 func clientStatus(ctx context.Context, pid string) (Snapshot, error) {
@@ -259,12 +288,12 @@ func clientStatus(ctx context.Context, pid string) (Snapshot, error) {
 			continue
 		}
 		if !ttyPattern.MatchString(c.tty) || tabMode(c.mode, c.terminal) == "off" {
-			updateTab(ctx, c, "")
+			updateTab(ctx, c, Snapshot{})
 			return localSession(ctx, c.session)
 		}
-		s, signal, err := tabSnapshots(ctx, c.session)
+		s, all, err := tabSnapshots(ctx, c.session)
 		if err == nil {
-			updateTab(ctx, c, signal)
+			updateTab(ctx, c, all)
 		}
 		return s, err
 	}
