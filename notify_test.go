@@ -206,7 +206,7 @@ func TestForegroundHelper(t *testing.T) {
 			scan := bufio.NewScanner(os.Stdin)
 			for scan.Scan() {
 				// Redraw the simulated picker, then signal the completed frame.
-				_, _ = os.Stdout.WriteString("\033[2J\033[H" + strings.ReplaceAll(scan.Text(), "|", "\n") + "\033]2;rendered\007")
+				_, _ = os.Stdout.WriteString("\033[2J\033[H" + strings.ReplaceAll(scan.Text(), `\n`, "\n") + "\033]2;rendered\007")
 			}
 			return
 		}
@@ -233,7 +233,7 @@ func TestTmux(t *testing.T) {
 	t.Setenv("PATH", s+":"+os.Getenv("PATH"))
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	if _, err = tmux(ctx, "-f", "/dev/null", "new-session", "-d", "-s", "ai", "-c", dir, "exec sleep 15"); err != nil {
+	if _, err = tmux(ctx, "-f", "/dev/null", "new-session", "-d", "-x", "120", "-y", "24", "-s", "ai", "-c", dir, "exec sleep 15"); err != nil {
 		t.Fatal(err)
 	}
 	defer tmux(ctx, "kill-server")
@@ -353,19 +353,64 @@ func TestTmux(t *testing.T) {
 			send("codex", `{"hook_event_name":"PostToolUse","tool_name":"request_user_input","session_id":"11111111-1111-7111-8111-111110000000"}`)
 			assertState("run")
 			send("codex", `{"hook_event_name":"Stop","session_id":"11111111-1111-7111-8111-111110000000"}`)
-			const planPicker = "  Implement this plan?|||› 1. Yes, implement this plan      Switch to Default and start coding"
+			const planPicker = "  Implement this plan?\n\n\n› 1. Yes, implement this plan      Switch to Default and start coding"
+			// Layouts from openai/codex rust-v0.179.0, tui/src/bottom_pane/snapshots/
+			// codex_tui__bottom_pane__mcp_server_elicitation__tests__*.snap.
+			const mcpHeader = "  Field 1/1\n  Server: cua_repl (environment local)\n\n"
+			const mcpChoices = "  › 1. Allow                   Run the tool and continue\n" +
+				"    2. Allow for this session  Run the tool and remember this choice for this session\n" +
+				"    3. Always allow            Run the tool and remember this choice for future tool calls\n" +
+				"    4. Cancel                  Cancel this tool call\n"
+			const mcpFooter = "  enter to submit | esc to cancel"
+			const computerUse = mcpHeader + "  Allow Computer Use to use \"Google Chrome\"?\n\n  App: Google Chrome\n\n" + mcpChoices + mcpFooter
+			const noServer = "  Field 1/1\n  Allow this request?\n" + mcpChoices + "\n\n\n\n\n\n\n" + mcpFooter
+			const booleanForm = "  Field 1/1 (1 required unanswered)\n  Server: server-1 (environment env-b)\n\n" +
+				"  Allow this request?\n\n  Confirm\n  Approve the pending action.\n  › 1. True\n    2. False\n\n\n\n\n"
+			const numericForm = "  Field 1/5 (2 required unanswered)\n  Server: server-1\n\n  Complete your order\n\n" +
+				"  amount\n\n  › 9007199254740994\n\n  Enter a value of at most 9007199254740993. | enter to submit answer\n" +
+				"  ⌃p / ⌃n change field | f6 to decline | esc to cancel"
+			const lastField = "  Field 3/3\n  Server: server-1\n\n  Confirm\n  › 1. True\n    2. False\n" +
+				"  enter to submit all | ←/→ to navigate fields | f6 to decline | esc to cancel"
 			for _, tc := range []struct{ title, screen, want string }{
 				{"Ready", "  Implement this plan?", "done"},
 				{"Ready", planPicker, "wait"},
-				{"Ready", "  Implement this plan?|||› 2. Yes, clear context and implement", "wait"},
-				{"Ready", "  Implement this plan?|||› 3. No, stay in Plan mode", "wait"},
+				{"Ready", "  Implement this plan?\n\n\n› 2. Yes, clear context and implement", "wait"},
+				{"Ready", "  Implement this plan?\n\n\n› 3. No, stay in Plan mode", "wait"},
 				{"Ready", "› 3. No, stay in Plan mode", "done"},
 				{"Ready", "  Plan mode", "done"},
 				{"● Ready", planPicker, "wait"},
 				{"● ⠙ Working", planPicker, "run"},
 				{"● Ready", "  Plan mode", "done"},
+				{"● ⠙ Working", computerUse, "wait"},
+				{"● ⠙ Working", "  Working", "run"},
+				{"Working", noServer, "wait"},
+				{"Thinking", strings.NewReplacer("› 1.", "  1.", "    3.", "  › 3.").Replace(noServer), "wait"},
+				{"Working", "  Field 1/1\n  Allow this request?\n    1. Allow   Run the tool and continue\n  › 2. Cancel  Cancel this tool call\n" + mcpFooter, "wait"},
+				{"Thinking", booleanForm + "  enter to submit | f6 to decline | esc to cancel", "wait"},
+				{"Thinking", booleanForm + "  enter to submit | f6 to decline\n  esc to cancel", "wait"},
+				{"Thinking", "  Field 1/1 (1 required unanswered)\n  Server: server-1\n\n  Enter a name\n\n  › Type your answer\n\n  ⌃x enter to submit | f6 to decline | esc to cancel", "wait"},
+				{"Waiting", numericForm, "wait"},
+				{"Waiting", lastField, "wait"},
+				{"Ready", computerUse, "done"},
+				{"Ready", mcpFooter + "\n" + mcpHeader + mcpChoices, "done"},
+				{"Failed", noServer, "error"},
+				{"Working", mcpFooter + "\n" + mcpHeader + mcpChoices, "run"},
+				{"Thinking", booleanForm + "  f6 to decline | enter to submit | esc to cancel", "run"},
+				{"Working", computerUse + "\n  More output", "run"},
+				{"Working", computerUse + "\n  More output\033[?25l", "run"},
+				{"Working", computerUse + "\n" + strings.Repeat(" ", 120) + "\033[?25l", "wait"},
+				{"Working", "\033[?25h" + computerUse + "\n", "wait"},
+				{"Working", computerUse + strings.Repeat("\n  More output", 10), "run"},
+				{"Working", "  Server: other\n  Field 1/1\n  › Type your answer\n  enter to submit | f6 to decline | esc to cancel", "run"},
+				{"Working", strings.Replace(noServer, "›", " ", 1), "run"},
+				{"Working", mcpHeader + mcpFooter, "run"},
+				{"Thinking", mcpHeader + mcpChoices, "run"},
+				{"Thinking", mcpHeader + "  Hint: enter to submit | esc to cancel", "run"},
+				{"Working", mcpChoices + mcpFooter, "run"},
+				{"Working", "  Field 1/1\n" + mcpFooter, "run"},
+				{"Working", "  Server: other\n" + mcpFooter, "run"},
 			} {
-				if _, err = tmux(ctx, "send-keys", "-t", "%0", "-l", tc.screen, ";", "send-keys", "-t", "%0", "Enter"); err != nil {
+				if _, err = tmux(ctx, "send-keys", "-t", "%0", "-l", strings.ReplaceAll(tc.screen, "\n", `\n`), ";", "send-keys", "-t", "%0", "Enter"); err != nil {
 					t.Fatal(err)
 				}
 				for {
@@ -381,7 +426,10 @@ func TestTmux(t *testing.T) {
 				if _, err = tmux(ctx, "select-pane", "-t", "%0", "-T", tc.title+" | 11111111-1111-7111-8111-11111..."); err != nil {
 					t.Fatal(err)
 				}
-				assertState(tc.want)
+				snap, err := local(ctx)
+				if err != nil || len(snap.Panes) != 1 || snap.Panes[0].Agent != agent || snap.Panes[0].State != tc.want {
+					t.Errorf("%s screen %q: got %+v (%v); want %s", tc.title, tc.screen, snap, err, tc.want)
+				}
 			}
 		}
 	}

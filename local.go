@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -77,6 +78,9 @@ func parsePanes(raw string) []Pane {
 		if cmd == "codex" {
 			p.Agent = "codex"
 			p.State, p.completion = codexCompletion(title)
+			if f[3] == "plan" || p.State == "run" && codexMCPActive(f[3]) {
+				p.State, p.completion = "wait", ""
+			}
 		} else {
 			agent, value, _ := strings.Cut(f[3], ":")
 			state, command, _ := strings.Cut(value, ":")
@@ -117,15 +121,38 @@ func local(ctx context.Context) (Snapshot, error) {
 const paneStatusTitle = "#{s/[^a-zA-Z0-9 .|…-]/ /:pane_title}"
 
 // Codex's post-turn plan picker can leave the title at Ready after Stop.
-// Match both the heading and selected option inside tmux. No screen text
-// leaves the server, and running panes skip the screen searches entirely.
-const codexPlanPrompt = "#{?#{==:#{b:pane_current_command},codex}," +
-	"#{?#{m/ri:^[ .]*(Ready|Idle|Done|Completed)( |$)," + paneStatusTitle + "}," +
+const codexPlanPrompt = "#{?#{m/ri:^[ .]*(Ready|Idle|Done|Completed)( |$)," + paneStatusTitle + "}," +
 	"#{?#{C/r:^ *Implement this plan[?] *$}," +
-	"#{C/r:^ *› [1-3][.] (Yes. (implement this plan|clear context and implement)|No. stay in Plan mode)},0},0},0}"
+	"#{C/r:^ *› [1-3][.] (Yes. (implement this plan|clear context and implement)|No. stay in Plan mode)},0},0}"
 
-const paneFormat = "#{pane_id}\t#{pane_dead}\t#{pane_current_command}\t#{" + paneOption + "}\t#{window_index}.#{pane_index}\t#{session_name}\t" +
-	"#{?" + codexPlanPrompt + ",Action Required," + paneStatusTitle + "}\t#{@tn_read}"
+// Only a running title can mask an MCP prompt. Never scan completed output
+// for forms. Keep the screen text in tmux and pass only positions to Go.
+const codexMCPPrompt = "#{?#{m/ri:^[ .]*(Thinking|Working|Running|Generating|Compacting|Reviewing|Waiting|Waiting for background terminal) *([|]|$)," + paneStatusTitle + "}," +
+	"#{cursor_y}:#{cursor_x}:#{?#{cursor_flag},-,#{pane_width}}:" + codexMCPFormat + ",}"
+
+func codexMCPActive(signal string) bool {
+	y, rest, _ := strings.Cut(signal, ":")
+	x, rest, _ := strings.Cut(rest, ":")
+	hiddenWidth, rows, _ := strings.Cut(rest, ":")
+	footer := codexMCPFooter(rows)
+	if footer == 0 {
+		return false
+	}
+	// Inline forms can leave unused rows below them in a tall pane. On
+	// the next row allow a newline or a full row of menu background with
+	// the cursor hidden. Coordinates are zero-based, matches one-based.
+	cursor, err := strconv.Atoi(y)
+	padding := x == "0" || x == hiddenWidth
+	return err == nil && cursor >= 0 && (cursor < footer || cursor == footer && padding)
+}
+
+// Codex uses thread records instead of pane hooks, so its otherwise unused
+// hook column can carry prompt metadata without changing the receipt field.
+const paneSignal = "#{?#{==:#{b:pane_current_command},codex}," +
+	"#{?" + codexPlanPrompt + ",plan," + codexMCPPrompt + "},#{" + paneOption + "}}"
+
+const paneFormat = "#{pane_id}\t#{pane_dead}\t#{pane_current_command}\t" + paneSignal + "\t#{window_index}.#{pane_index}\t#{session_name}\t" +
+	paneStatusTitle + "\t#{@tn_read}"
 
 func localSession(ctx context.Context, session string) (Snapshot, error) {
 	args := []string{"list-panes", "-F", paneFormat}

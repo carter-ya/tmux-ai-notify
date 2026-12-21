@@ -191,7 +191,7 @@ source-file -q ~/.local/share/tmux-notify/tmux.conf
 | `○` 浅灰 | IDLE | 已查看、空闲或中断 |
 | `?` 深灰 | UNKNOWN | 已检测到工具，暂时无法判断状态 |
 
-Codex 自动审批或[等待后台命令](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/chatwidget/statusline_state.rs#L257-L269)时仍显示运行中。标题为 `Working`、`Thinking`、`Waiting` 等运行状态时，单独收到 `PermissionRequest` 不会亮红灯。需要手动授权时，Codex 的 `Action Required` 标题会触发 `!`。如果能匹配线程但无法识别标题状态，仍使用该线程的 hook 事件判断。
+Codex 自动审批或[等待后台命令](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/chatwidget/statusline_state.rs#L257-L269)时仍显示运行中。标题为 `Working`、`Thinking`、`Waiting` 等运行状态时，单独收到 `PermissionRequest` 不会触发 `!`。需要手动授权时，Codex 的 `Action Required` 标题会触发 `!`。如果标题仍显示运行中，工具也会识别当前可见的 MCP 交互表单，例如 Computer Use 请求访问应用的授权框。表单关闭后恢复按标题和 hook 事件判断。
 
 计划模式下，生成计划时显示运行中，等待你回答问题或选择[是否执行计划](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/chatwidget/snapshots/codex_tui__chatwidget__tests__plan_implementation_popup.snap)时显示 `!`。确认框关闭后，继续执行会显示运行中，留在计划模式则恢复本轮完成或空闲状态。
 
@@ -373,7 +373,12 @@ WAIT 表示可能需要审批或回答问题，RUN 表示执行中，DONE 表示
 
 ## 数据和测试
 
-不抓取终端正文。Codex 的计划确认框可能仍显示 `Ready`。仅在前台 Codex 标题为空闲或完成状态时，tmux 在本地窗格内匹配 `Implement this plan?` 和选中的菜单项，只返回状态，不传出或保存屏幕文本。若窗口太窄导致选项截断或 Codex 更改了英文文案，可能无法识别该确认框。
+tmux 仅在前台运行 Codex 的窗格内检查可见内容。弹窗识别只返回匹配结果、行号和光标位置，不传出或保存屏幕文本。
+
+- 标题显示运行中时，工具按顺序检查 MCP 表单的字段编号、表单内容和提交提示，并用光标位置排除已滚过的示例。普通表单会检查服务器名称和拒绝提示，支持必填字段、多字段和换行的页脚。工具授权框即使没有 `Server:`，也可以通过允许、取消选项和当前选中标记识别。
+- 标题显示空闲或完成时，只检查计划确认框的 `Implement this plan?` 和选中的菜单项。回答中出现的 MCP 表单示例不会覆盖完成状态。
+
+如果窗格太小导致关键提示不可见，或 Codex 更改了英文文案，可能无法识别弹窗。tmux 对每条规则只返回首个匹配行，同屏较早的相似文字可能干扰识别。运行中的输出若完整复现了表单布局和光标位置，也可能被识别为交互请求。
 
 工具只从 hook 输入中解析状态匹配需要的字段。Codex 原生 hook 在用户缓存目录的 `tmux-notify/codex/` 中以完整线程 ID 为文件名记录状态，SessionEnd 尝试清除。Claude 和 agy 使用窗格选项 `@tmux_notify`。SSH 快照包含会话名、窗口与窗格编号、Agent 名和状态，不包含标题、线程 ID、提示词、命令参数或输出。会话名本身可能含项目名。
 
