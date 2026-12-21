@@ -16,7 +16,7 @@ DONE      macbook           claude   %5     web:0.1
 
 ## 安装和卸载
 
-每台机器独立安装。需要 tmux 和想监控的 CLI 在 PATH 中可执行。建议使用支持弹窗的 tmux 3.3+，已在 tmux 3.4、3.6 和 3.7b 上运行测试。二进制安装包不需要 Go、Python、Node 或 sudo。源码安装建议使用 Go 1.27.5 或更新的安全补丁版本，默认允许 Go 自动选择工具链时会读取 `go.mod` 中的 `toolchain` 设置。
+每台机器独立安装。需要 tmux 和想监控的 CLI 在 PATH 中可执行。建议使用支持弹窗的 tmux 3.3+，已在 tmux 3.4、3.6、3.7b 和 3.8a 上运行测试。二进制安装包不需要 Go、Python、Node 或 sudo。源码安装建议使用 Go 1.27.5 或更新的安全补丁版本，默认允许 Go 自动选择工具链时会读取 `go.mod` 中的 `toolchain` 设置。
 
 ### 从 GitHub Pages 快速安装
 

@@ -55,7 +55,7 @@ func removeMouseBinding(ctx context.Context, saved, previous string) {
 	if !strings.Contains(saved, "tmux-notify choose") {
 		return
 	}
-	key := "MouseDown1Control7"
+	key := "MouseDown1Control6"
 	if previous != "" {
 		if previous != "select-window -t =" && previous != "switch-client -t =" {
 			return
@@ -87,7 +87,7 @@ func unload(ctx context.Context) {
 	}
 	const status = `#(TMUX_NOTIFY_SOCKET=#{q:socket_path} "$HOME/.local/bin"/tmux-notify status #{client_pid})`
 	right := get("show-options", "-gv", "status-right")
-	for _, prefix := range []string{status + "  ", "#[range=control|7]" + status + "#[range=right]  ", "#[range=user|tn-ai]" + status + "#[range=right]  "} {
+	for _, prefix := range []string{status + "  ", "#[range=control|6]" + status + "#[range=right]  ", "#[range=user|tn-ai]" + status + "#[range=right]  "} {
 		if !strings.HasPrefix(right, prefix) {
 			continue
 		}

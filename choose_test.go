@@ -91,11 +91,32 @@ func TestPopupBindingLifecycle(t *testing.T) {
 	}
 }
 
+func TestPopupLeavesPaneControlIntact(t *testing.T) {
+	ctx, call := configServer(t)
+	if call("display-message", "-p", tmuxWithControlRanges) != "1" {
+		t.Skip("requires control ranges")
+	}
+	// Simulate the pane control introduced in tmux 3.8 on earlier servers too.
+	call("bind-key", "-n", "MouseDown1Control7", "display-message", "pane-control")
+	call("source-file", "examples/tmux.conf")
+	if !strings.Contains(call("show-options", "-gv", "status-right"), "#[range=control|6]") {
+		t.Fatal("pane control prevented summary clicks")
+	}
+	// Detached tmux 3.7 may suppress a single-key listing.
+	if !strings.Contains(call("list-keys", "-T", "root"), "display-message pane-control") {
+		t.Fatal("replaced the pane control")
+	}
+	unload(ctx)
+	if !strings.Contains(call("list-keys", "-T", "root"), "display-message pane-control") {
+		t.Fatal("removed the pane control")
+	}
+}
+
 func TestPopupRespectsCustomMouseBindings(t *testing.T) {
 	ctx, call := configServer(t)
 	key := "MouseDown1Status"
 	if call("display-message", "-p", tmuxWithControlRanges) == "1" {
-		key = "MouseDown1Control7"
+		key = "MouseDown1Control6"
 	} else {
 		call("set-option", "-g", "@tmux_notify_legacy_mouse", "on")
 	}
@@ -237,7 +258,7 @@ func TestPopupKeepsMultilineMouseNote(t *testing.T) {
 		t.Skip("requires a dedicated control range")
 	}
 	call("source-file", "examples/tmux.conf")
-	call("bind-key", "-n", "-N", "\nmy click", "MouseDown1Control7")
+	call("bind-key", "-n", "-N", "\nmy click", "MouseDown1Control6")
 	before := call("list-keys", "-T", "root")
 	unload(ctx)
 	if call("list-keys", "-T", "root") != before {
