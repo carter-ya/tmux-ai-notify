@@ -82,7 +82,11 @@ if grep -Eq 'uninstall[.]sh|install[.]json|hooks[.]json|[.]tmux[.]conf|原安装
     exit 1
 fi
 test "$("$HOME/.local/bin/tmux-notify" --version)" = "tmux-notify $(cat VERSION)"
-sh pages/install.sh --upgrade
+sh pages/install.sh --upgrade --mouse on > "$tmp/mouse.log"
+grep -Fq '状态栏点击' "$tmp/mouse.log"
+grep -Fq 'manage_mouse=on' "$HOME/.local/share/tmux-notify/tmux.conf"
+sh pages/install.sh --upgrade --mouse keep
+grep -Fq 'manage_mouse=keep' "$HOME/.local/share/tmux-notify/tmux.conf"
 sh pages/install.sh --uninstall --dry-run > "$tmp/preview.log"
 grep -Fq '删除 主程序' "$tmp/preview.log"
 test -x "$HOME/.local/bin/tmux-notify"

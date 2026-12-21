@@ -28,7 +28,7 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
 
 [安装页面](https://carter-ya.github.io/tmux-notify/) · [下载安装脚本](https://carter-ya.github.io/tmux-notify/install.sh) · [查看脚本源码](pages/install.sh)
 
-脚本会下载并校验最新稳定版。用 ↑/↓ 移动，空格勾选，Enter 确认。安装后在 tmux 中重启选中的工具。使用 Codex 时，输入 `/hooks` 核对并信任 tmux-notify 的命令。
+脚本会下载并校验最新稳定版。用 ↑/↓ 移动，空格勾选，Enter 确认。首次交互安装会检测 tmux 版本。若提示开启状态栏点击，按 **Y** 启用全局鼠标，按 **Enter** 保留原设置，按 **Esc** 取消整个安装。Agent 全选不影响鼠标选项。安装后在 tmux 中重启选中的工具。使用 Codex 时，输入 `/hooks` 核对并信任 tmux-notify 的命令。
 
 程序装在 `~/.local/bin/tmux-notify`，在任意目录运行 `~/.local/bin/tmux-notify list` 即可查看状态。下载的临时文件会自动清理。**升级和卸载都可以在任意目录运行，无需源码或原安装包。**
 
@@ -37,6 +37,16 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
 ```sh
 curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade
 ```
+
+**已安装，想点击状态栏的 AI 摘要打开面板？**
+
+在运行 tmux 的那台机器上执行以下命令。需要 tmux 3.4 及以上。开启全局鼠标会影响滚轮和文本选择。tmux 3.4–3.6 无法恢复默认鼠标绑定的注释，手动添加过注释时请保留原设置。
+
+```sh
+curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade --mouse on
+```
+
+普通升级保留原选择。将 `--mouse on` 换成 `--mouse keep` 可改回由 tmux 自身配置鼠标。
 
 **卸载**
 
@@ -126,6 +136,7 @@ sh tmux-notify-install.sh
 
 ```sh
 ./install.sh --agents codex --tab dot
+./install.sh --agents codex --mouse on
 ./install.sh --agents codex,claude --tab color --dry-run
 ./install.sh --agents all --tab off
 ```
@@ -176,8 +187,9 @@ sh tmux-notify-install.sh
 - **前缀键 + 大写 N** 打开本机列表，弹窗省略 HOST 列。按 ↑/↓ 选择，Enter 跳转到对应窗格，Esc、q 或 Ctrl+C 关闭。跳转只影响打开弹窗的客户端。升级时，安装器会把旧版创建且未被改动的 `watch` 快捷键更新为交互弹窗，保留用户自定义或加过注释的绑定。
 - **查看任务名** 时，终端列表和弹窗显示 tmux 窗口名和窗格标题，例如 `清算算法 · 修复订单状态`。如果 Codex 只显示状态和线程 ID，程序会从本机 `$CODEX_HOME/session_index.jsonl`（默认 `~/.codex/session_index.jsonl`）读取唯一匹配的最新会话名。索引不可用、超过 8 MiB 或 ID 有歧义时，用项目目录名补充。不会读取对话正文，也不会把标题或目录加入 SSH 快照。
 - **修改窗口名** 时，选中一行按 `r`，输入新名称，Backspace 删除末尾字符，Ctrl+U 清空，Enter 保存，Esc 取消。Delete、方向键和功能键不会写入名称。同一窗口的分屏共用窗口名，手动命名会关闭该窗口的自动重命名。要单独修改 Codex 会话名，可在对应的 Codex 中输入 `/rename 新名称`。
-- **鼠标操作** 需要终端支持鼠标。可用 `tmux set -g mouse on` 开启，安装器不会更改这个开关。tmux 3.7 及以上版本在专用按键未被占用时，支持左键点击状态栏的 AI 摘要打开弹窗。也可用快捷键打开弹窗，再用滚轮选择、点击行跳转。
-- **tmux 3.4–3.6** 无法可靠读取鼠标绑定的注释，默认保留 `MouseDown1Status`，请用前缀键 + 大写 N 打开弹窗。若该键仍是默认命令且没有自定义注释，可在 tmux 配置中的 `# >>> tmux-notify >>>` 行之前添加 `set -g @tmux_notify_legacy_mouse on`，重新加载配置后即可点击摘要。启用此选项会替换默认绑定，旧版 tmux 无法恢复原注释。
+- **鼠标操作** 弹窗自己接收鼠标事件。要左键点击状态栏的 AI 摘要打开弹窗，还需开启 tmux 鼠标并绑定摘要。v0.2.5 起可运行 `~/.local/bin/tmux-notify install --upgrade --mouse on`，无需手改配置。非交互安装、追加 Agent 和普通升级不会询问鼠标设置。使用 `--mouse keep` 或卸载时，安装器会尝试恢复由它开启的全局开关，保留会话自己的设置。
+- **tmux 3.4–3.6** 需要兼容模式。选择开启后仅替换 `MouseDown1Status` 的默认命令，保留点击窗口名切换窗口的功能。旧版无法可靠读取和恢复默认命令上的注释。已有的 `set -g @tmux_notify_legacy_mouse on` 仍然有效。
+- **tmux 3.7 及以上** 使用专用的 `MouseDown1Control6`，如果已经启用鼠标且专用键可用，默认就能点击。自定义命令占用所需绑定时，插件保留原命令。可用前缀键 + 大写 N 打开面板。
 - tmux 状态栏按当前 session 汇总所有窗口。`AI ? 7` 表示检测到 7 个尚未识别状态的 AI 窗格，可用 `~/.local/bin/tmux-notify list` 查看说明。在全局 status-right 前添加摘要，设置全局刷新间隔为两秒、右侧宽度至少 80。已有会话局部覆盖时保留该会话的设置，因此自定义 status-right 的会话可能不会显示摘要。
 - 手动运行 `status`、`list` 或 `watch` 显示整个 tmux 服务的状态，在 tmux 外默认读取默认服务。用 `TMUX_NOTIFY_SOCKET=/path/to/socket` 指定其他服务。安装和卸载只刷新当前服务，其他已运行的服务需分别重新加载或下次启动时生效。
 - 默认配置入口是 `~/.tmux.conf`。若它不存在且已使用 XDG 的 `tmux/tmux.conf`，安装器沿用该文件。配置内容可见 [tmux.conf](examples/tmux.conf)。

@@ -91,6 +91,7 @@ type manifest struct {
 	Version    int
 	AppVersion string `json:",omitempty"`
 	Tab        string
+	Mouse      bool `json:",omitempty"`
 	Agents     []string
 	Files      map[string]ownedFile
 	Integrity  string `json:",omitempty"`
@@ -266,7 +267,11 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 				c.mode = 0755
 			}
 		} else if kind == "snippet" {
-			c.next = []byte(strings.Replace(snippet, "@tn_tab auto", "@tn_tab "+m.Tab, 1))
+			config := strings.Replace(snippet, "@tn_tab auto", "@tn_tab "+m.Tab, 1)
+			if m.Mouse {
+				config = strings.Replace(config, "manage_mouse=keep", "manage_mouse=on", 1)
+			}
+			c.next = []byte(config)
 		} else {
 			c.next = []byte(strings.Join(m.Agents, ",") + "\n")
 		}
@@ -311,11 +316,12 @@ func setup(ctx context.Context, args []string) error {
 func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	remove := args[0] == "uninstall"
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
-	var request, mode string
+	var request, mode, mouse string
 	var upgrade bool
 	if !remove {
 		flags.BoolVar(&upgrade, "upgrade", false, "仅升级已接入且仍可用的 Agent")
 		flags.StringVar(&request, "agents", "", "逗号分隔的 Agent 名称或 all，省略时在终端勾选")
+		flags.StringVar(&mouse, "mouse", "", "on 开启全局鼠标和状态栏点击（旧版默认绑定的注释无法恢复），keep 沿用 tmux 设置")
 		flags.StringVar(&mode, "tab", "", "auto、color、dot、title、off")
 	}
 	dry := flags.Bool("dry-run", false, "只检查和预览更改")
@@ -333,6 +339,9 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	}
 	if !slices.Contains([]string{"", "auto", "dot", "color", "title", "off"}, mode) {
 		return fmt.Errorf("未知 Tab 模式 %q", mode)
+	}
+	if mouse != "" && mouse != "on" && mouse != "keep" {
+		return fmt.Errorf("未知鼠标模式 %q，请使用 --mouse on 或 --mouse keep", mouse)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -359,6 +368,8 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		}
 	}
 	previousVersion := m.AppVersion
+	previousMouse := m.Mouse
+	var info mouseInfo
 	if upgrade {
 		if state.old == nil {
 			if err := checkOrphans(paths); err != nil {
@@ -374,12 +385,34 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		if err != nil || len(selected) == 0 {
 			return err
 		}
+		if _, err := exec.LookPath("tmux"); err != nil {
+			return fmt.Errorf("请先安装 tmux，未修改配置")
+		}
+		switch mouse {
+		case "on":
+			m.Mouse = true
+		case "keep":
+			m.Mouse = false
+		}
+		if *dry {
+			info = inspectMouse(ctx)
+		} else if fd, ok := pickerTerminal(in, os.Stdout); ok && mouse == "" && request == "" && state.old == nil {
+			info = inspectMouse(ctx)
+			if info.needsChoice() {
+				var cancelled bool
+				m.Mouse, cancelled, err = info.ask(ctx, fd, os.Stdout)
+				if err != nil {
+					return err
+				}
+				if cancelled {
+					fmt.Println("已取消，未修改配置。")
+					return nil
+				}
+			}
+		}
 		// Another terminal may have installed or removed the files during selection.
 		if err := state.checkUnchanged(); err != nil {
 			return err
-		}
-		if _, err := exec.LookPath("tmux"); err != nil {
-			return fmt.Errorf("请先安装 tmux，未修改配置")
 		}
 	}
 	if state.old == nil {
@@ -439,6 +472,9 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	changes = append(changes, state)
 	if *dry {
 		printPreview(os.Stdout, home, changes)
+		if !remove {
+			fmt.Println(info.notice(m.Mouse, true))
+		}
 		return nil
 	}
 	if err = ctx.Err(); err != nil {
@@ -450,6 +486,9 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	live, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	if _, err := tmux(live, "list-sessions", "-F", "#{session_id}"); err == nil {
+		if !remove && previousMouse && !m.Mouse {
+			unloadMouse(live)
+		}
 		if remove {
 			unload(live)
 		} else if _, err = tmux(live, "source-file", paths["snippet"]); err != nil {
@@ -466,7 +505,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		fmt.Printf("tmux-notify 已卸载。若 %s 正在运行，请重启以停止通知。\n", agentList(m.Agents))
 	} else {
 		changed := slices.ContainsFunc(changes, func(c change) bool { return !same(c.old, c.next) })
-		printInstallResult(os.Stdout, m.Agents, selected, previousVersion, state.old != nil, changed)
+		printInstallResult(os.Stdout, m.Agents, selected, previousVersion, state.old != nil, changed, inspectMouse(ctx).notice(m.Mouse, false))
 	}
 	return nil
 }

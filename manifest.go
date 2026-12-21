@@ -47,7 +47,7 @@ func (m manifest) checksum() string {
 func (m manifest) validate(paths map[string]string) error {
 	switch m.Version {
 	case 1:
-		if m.Integrity != "" || m.AppVersion != "" {
+		if m.Integrity != "" || m.AppVersion != "" || m.Mouse {
 			return fmt.Errorf("安装记录版本不一致")
 		}
 	case 2:

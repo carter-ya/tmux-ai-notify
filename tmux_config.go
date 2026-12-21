@@ -42,6 +42,9 @@ func keyUnannotated(ctx context.Context, table, key, command string) bool {
 	// tmux 3.4-3.6 omit mouse bindings entirely from -Na. Only the
 	// explicit opt-in authorizes restoring the recorded default there.
 	if table == "root" && key == "MouseDown1Status" {
+		if managedMouse(ctx) != "" {
+			return true
+		}
 		opt, err := tmux(ctx, "show-options", "-gqv", "@tmux_notify_legacy_mouse")
 		return err == nil && strings.TrimSuffix(string(opt), "\n") == "on"
 	}
@@ -49,6 +52,32 @@ func keyUnannotated(ctx context.Context, table, key, command string) bool {
 	// Notes have a separator even if the note equals the command.
 	notes, err := tmux(ctx, "list-keys", "-Na", "-T", table, key)
 	return err == nil && string(notes) == key+command+"\n"
+}
+
+func managedMouse(ctx context.Context) string {
+	b, err := tmux(ctx, "show-options", "-gqv", "@tn_managed_mouse")
+	if value := strings.TrimSpace(string(b)); err == nil && (value == "on" || value == "off") {
+		return value
+	}
+	return ""
+}
+
+// Restore only a global switch that we turned on. Session overrides and
+// changes made by the user after installation take precedence.
+func unloadMouse(ctx context.Context) {
+	saved, _ := tmux(ctx, "show-options", "-gqv", "@tn_mouse")
+	previous, err := tmux(ctx, "show-options", "-gqv", "@tn_mouse_prev")
+	if err == nil {
+		removeMouseBinding(ctx, strings.TrimSuffix(string(saved), "\n"), strings.TrimSuffix(string(previous), "\n"))
+	}
+	if managedMouse(ctx) == "off" {
+		if b, err := tmux(ctx, "show-options", "-gv", "mouse"); err == nil && string(b) == "on\n" {
+			_, _ = tmux(ctx, "set-option", "-g", "mouse", "off")
+		}
+	}
+	_, _ = tmux(ctx, "set-option", "-gu", "@tn_managed_mouse")
+	_, _ = tmux(ctx, "set-option", "-gu", "@tn_mouse")
+	_, _ = tmux(ctx, "set-option", "-gu", "@tn_mouse_prev")
 }
 
 func removeMouseBinding(ctx context.Context, saved, previous string) {
@@ -98,9 +127,7 @@ func unload(ctx context.Context) {
 		_, _ = tmux(ctx, "set-option", "-g", "status-right", right)
 		break
 	}
-	removeMouseBinding(ctx, get("show-options", "-gqv", "@tn_mouse"), get("show-options", "-gqv", "@tn_mouse_prev"))
-	_, _ = tmux(ctx, "set-option", "-gu", "@tn_mouse")
-	_, _ = tmux(ctx, "set-option", "-gu", "@tn_mouse_prev")
+	unloadMouse(ctx)
 	for _, opt := range []struct{ key, backup, value string }{{"status-interval", "@tn_interval", "2"}, {"status-right-length", "@tn_length", "80"}} {
 		if previous := get("show-options", "-gqv", opt.backup); previous != "" && get("show-options", "-gv", opt.key) == opt.value {
 			_, _ = tmux(ctx, "set-option", "-g", opt.key, previous)

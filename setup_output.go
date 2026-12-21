@@ -54,7 +54,7 @@ func printPreview(out io.Writer, home string, changes []change) {
 	}
 }
 
-func printInstallResult(out io.Writer, agents, selected []string, previous string, installed, changed bool) {
+func printInstallResult(out io.Writer, agents, selected []string, previous string, installed, changed bool, mouse string) {
 	switch {
 	case !installed:
 		fmt.Fprintf(out, "\ntmux-notify %s 安装完成\n", appVersion)
@@ -67,6 +67,7 @@ func printInstallResult(out io.Writer, agents, selected []string, previous strin
 	}
 	fmt.Fprintf(out, "已接入  %s\n", agentList(agents))
 	fmt.Fprintln(out, "程序位置  ~/.local/bin/tmux-notify")
+	fmt.Fprintln(out, mouse)
 	if changed {
 		if slices.Equal(agents, selected) {
 			fmt.Fprintln(out, "\n请在 tmux 中重新启动上述工具。")

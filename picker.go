@@ -43,9 +43,18 @@ func pickerOptions(available, installed []string) (string, []string) {
 }
 
 func pickAgents(ctx context.Context, fd int, out io.Writer, available, installed []string) (selected []string, err error) {
+	err = withPicker(fd, out, func() error {
+		var pickErr error
+		selected, pickErr = runPicker(ctx, fd, out, available, installed)
+		return pickErr
+	})
+	return selected, err
+}
+
+func withPicker(fd int, out io.Writer, run func() error) (err error) {
 	state, err := term.MakeRaw(fd)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() {
 		_, disableErr := io.WriteString(out, "\x1b[?2004l")
@@ -54,9 +63,9 @@ func pickAgents(ctx context.Context, fd int, out io.Writer, available, installed
 		err = errors.Join(err, disableErr, flushPickerInput(fd), term.Restore(fd, state))
 	}()
 	if _, err := io.WriteString(out, "\x1b[?2004h"); err != nil {
-		return nil, err
+		return err
 	}
-	return runPicker(ctx, fd, out, available, installed)
+	return run()
 }
 
 const pasteStart, pasteEnd = "\x1b[200~", "\x1b[201~"

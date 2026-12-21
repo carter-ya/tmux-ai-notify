@@ -24,8 +24,8 @@ var appVersion = strings.TrimSpace(versionFile)
 
 const usage = `tmux-notify — monitor foreground AI agents in tmux
 
-  tmux-notify install [--agents codex,claude,agy] [--tab auto|dot|color|title|off]
-  tmux-notify install --upgrade [--dry-run]       Update existing integrations only
+  tmux-notify install [--agents codex,claude,agy] [--tab auto|dot|color|title|off] [--mouse on|keep]
+  tmux-notify install --upgrade [--mouse on|keep] [--dry-run]  Update existing integrations only
   tmux-notify --version                         Show the program version
   tmux-notify uninstall
   tmux-notify list [ssh-host ...]                 Show a local or multi-host report
