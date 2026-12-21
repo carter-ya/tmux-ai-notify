@@ -35,7 +35,8 @@ done
 export HOME="$tmp/home" TMUX_NOTIFY_SOCKET="$tmp/absent" PATH="$tmp:$PATH"
 unset TMUX TMUX_PANE XDG_CACHE_HOME XDG_CONFIG_HOME CODEX_HOME CLAUDE_CONFIG_DIR
 mkdir "$HOME"
-ln -s /bin/false "$tmp/codex"
+printf '#!/bin/sh\nexit 1\n' > "$tmp/codex"
+chmod +x "$tmp/codex"
 "$tmp/$native/install.sh" --agents codex --tab off
 test "$("$HOME/.local/bin/tmux-notify" --version)" = "tmux-notify $(cat VERSION)"
 "$tmp/$native/install.sh" --upgrade
