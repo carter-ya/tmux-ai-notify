@@ -18,7 +18,38 @@ DONE      macbook           claude   %5     web:0.1
 
 每台机器独立安装。需要 tmux 和想监控的 CLI 在 PATH 中可执行。建议使用支持弹窗的 tmux 3.3+，已在 tmux 3.4、3.6 和 3.7b 上运行测试。二进制安装包不需要 Go、Python、Node 或 sudo。源码安装建议使用 Go 1.27.5 或更新的安全补丁版本，默认允许 Go 自动选择工具链时会读取 `go.mod` 中的 `toolchain` 设置。
 
-### 从 GitHub Releases 安装
+### 从 GitHub Pages 快速安装
+
+在本机或每台要监控的远端机器上运行以下命令。需要 curl、tar 和 sha256sum 或 shasum。
+
+```sh
+curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
+```
+
+[安装页面](https://carter-ya.github.io/tmux-notify/) · [下载安装脚本](https://carter-ya.github.io/tmux-notify/install.sh) · [查看脚本源码](pages/install.sh)
+
+脚本识别系统与架构，从 GitHub Releases 下载最新稳定版，校验 SHA-256 后启动交互选择。退出时清理临时目录。选中 Agent 后按 Enter 确认，重启对应 CLI。Codex 还需在 `/hooks` 中审核新增命令。
+
+如需先检查脚本，可在空目录中保存为 `tmux-notify-install.sh`。以下命令先预览接入 Codex 的改动，再运行交互安装。
+
+```sh
+curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh -o tmux-notify-install.sh
+cat tmux-notify-install.sh
+sh tmux-notify-install.sh --agents codex --dry-run
+sh tmux-notify-install.sh
+```
+
+非交互环境可用 `sh tmux-notify-install.sh --agents codex,claude --tab auto` 指定接入范围。升级或卸载不需要保留原安装包，任选对应命令执行。
+
+```sh
+# 升级到最新稳定版
+curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade
+
+# 卸载
+curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall
+```
+
+### 从 GitHub Releases 手动安装
 
 从 [最新稳定版](https://github.com/carter-ya/tmux-notify/releases/latest) 的 **Assets** 下载对应的安装包和 `SHA256SUMS`。可用 `uname -sm` 查看系统和架构。
 
@@ -28,40 +59,6 @@ DONE      macbook           claude   %5     web:0.1
 | macOS · Intel | `tmux-notify-darwin-amd64.tar.gz` |
 | Linux · x86_64 | `tmux-notify-linux-amd64.tar.gz` |
 | Linux · aarch64 / arm64 | `tmux-notify-linux-arm64.tar.gz` |
-
-也可以在终端粘贴以下整段命令，自动选择平台、下载最新稳定版、核对 SHA-256 并启动交互安装。文件会保留在当前目录下新建的子目录中，方便以后卸载。
-
-```sh
-(
-  set -eu
-  case "$(uname -s)" in
-    Darwin) os=darwin ;;
-    Linux) os=linux ;;
-    *) echo "仅支持 macOS 和 Linux" >&2; exit 1 ;;
-  esac
-  case "$(uname -m)" in
-    arm64|aarch64) arch=arm64 ;;
-    x86_64|amd64) arch=amd64 ;;
-    *) echo "仅支持 arm64 和 amd64" >&2; exit 1 ;;
-  esac
-  name="tmux-notify-$os-$arch"
-  base=https://github.com/carter-ya/tmux-notify/releases/latest/download
-  dir=$(mktemp -d "./$name.XXXXXXXX")
-  cd "$dir"
-  curl -fsSL "$base/$name.tar.gz" -o "$name.tar.gz"
-  curl -fsSL "$base/SHA256SUMS" -o SHA256SUMS
-  grep -E "^[0-9a-f]{64}  $name[.]tar[.]gz$" SHA256SUMS > selected.sha256
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum -c selected.sha256
-  else
-    shasum -a 256 -c selected.sha256
-  fi
-  tar -xzf "$name.tar.gz"
-  cd "$name"
-  printf '安装包目录 %s\n' "$PWD"
-  ./install.sh
-)
-```
 
 手动下载时，可用 `shasum -a 256 文件名`（macOS）或 `sha256sum 文件名`（Linux）与 `SHA256SUMS` 中对应行核对，一致后再解压。
 
@@ -251,6 +248,8 @@ git push origin "refs/tags/$tag"
 ```
 
 只有推送匹配 `VERSION` 的 `vX.Y.Z` 标签才会触发发布。两套系统的检查都成功后，独立发布任务使用 GitHub 内置令牌创建 Release，附上四个安装包和 `SHA256SUMS`。仓库需允许 Actions 运行和发布任务写入仓库内容。已发布的版本请使用新版本号更新。
+
+[Pages 工作流](.github/workflows/pages.yml) 在 `main` 分支的 `pages/` 或工作流本身变化时，使用最新稳定版试运行安装脚本，通过后部署网站。也可以从 Actions 手动运行 Publish installer。站点只发布 `pages/` 目录，后续发布新版无需手动更新下载地址。
 
 ## 安全与许可
 

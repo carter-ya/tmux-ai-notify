@@ -42,3 +42,33 @@ test "$("$HOME/.local/bin/tmux-notify" --version)" = "tmux-notify $(cat VERSION)
 "$tmp/$native/uninstall.sh"
 test ! -e "$HOME/.local/bin/tmux-notify"
 test ! -e "$HOME/.local/share/tmux-notify/install.json"
+
+# Exercise the public installer without contacting GitHub or using a real CLI.
+export PACKAGES="$PWD/dist" TMPDIR="$tmp/downloads"
+mkdir "$TMPDIR"
+cat > "$tmp/curl" <<'MOCK'
+#!/bin/sh
+set -eu
+while [ "$#" -gt 3 ]; do shift; done
+test "$1" = "https://github.com/carter-ya/tmux-notify/releases/latest/download/$3"
+test "$2" = "-o"
+cp "$PACKAGES/$3" "$3"
+if [ "${CORRUPT:-}" = yes ] && [ "$3" != SHA256SUMS ]; then
+    printf 'corrupt' >> "$3"
+fi
+MOCK
+chmod +x "$tmp/curl"
+if CORRUPT=yes sh pages/install.sh --agents codex > "$tmp/failed" 2>&1; then
+    echo 'Accepted a modified package' >&2
+    exit 1
+fi
+test ! -e "$HOME/.local/bin/tmux-notify"
+sh -s -- --agents codex --dry-run < pages/install.sh
+test ! -e "$HOME/.local/bin/tmux-notify"
+sh -s -- --agents codex --tab off < pages/install.sh
+test "$("$HOME/.local/bin/tmux-notify" --version)" = "tmux-notify $(cat VERSION)"
+sh pages/install.sh --upgrade
+sh pages/install.sh --uninstall
+test ! -e "$HOME/.local/bin/tmux-notify"
+test ! -e "$HOME/.local/share/tmux-notify/install.json"
+test -z "$(ls -A "$TMPDIR")"

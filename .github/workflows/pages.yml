@@ -1,0 +1,53 @@
+name: Publish installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pages/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check installer against the latest stable release
+        run: |
+          sh -n pages/install.sh
+          export HOME="$RUNNER_TEMP/test-home" TMUX_NOTIFY_SOCKET="$RUNNER_TEMP/absent"
+          mkdir -p "$HOME/bin"
+          ln -s /bin/false "$HOME/bin/codex"
+          export PATH="$HOME/bin:$PATH"
+          command -v tmux || { sudo apt-get update && sudo apt-get install -y tmux; }
+          sh -s -- --agents codex --dry-run < pages/install.sh
+          test ! -e "$HOME/.local/bin/tmux-notify"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: pages
+
+  deploy:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

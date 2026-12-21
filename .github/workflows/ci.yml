@@ -92,5 +92,5 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "tmux-notify $GITHUB_REF_NAME" --generate-notes \
-            --notes "macOS 请选择 darwin，Linux 请选择 linux。Apple Silicon 和 aarch64 选 arm64，Intel 和 x86_64 选 amd64。下载对应安装包和 SHA256SUMS，校验后解压运行 ./install.sh。macOS 也可以双击 安装.command。[安装和升级说明]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md)" \
+            --notes "[一键安装](https://carter-ya.github.io/tmux-notify/) · [下载 install.sh](https://carter-ya.github.io/tmux-notify/install.sh) · macOS 请选择 darwin，Linux 请选择 linux。Apple Silicon 和 aarch64 选 arm64，Intel 和 x86_64 选 amd64。下载对应安装包和 SHA256SUMS，校验后解压运行 ./install.sh。macOS 也可以双击 安装.command。[安装和升级说明]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md)" \
             tmux-notify-{darwin,linux}-{amd64,arm64}.tar.gz SHA256SUMS
