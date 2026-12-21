@@ -19,6 +19,8 @@ func sandboxHome(t *testing.T, agents ...string) (string, map[string]string) {
 	}
 	home := isolated(t)
 	commands := t.TempDir()
+	t.Setenv("SHELL", "/bin/zsh")
+	t.Setenv("ZDOTDIR", home)
 	for _, key := range []string{"CODEX_HOME", "CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME", "TMUX", "TMUX_PANE"} {
 		t.Setenv(key, "")
 	}
@@ -88,7 +90,7 @@ func TestAgentSelection(t *testing.T) {
 		t.Fatal("unexpected change")
 	}
 	mustSetup(t, "uninstall")
-	for _, k := range []string{"binary", "agents", "tmux", "codex", "title", "snippet"} {
+	for _, k := range []string{"binary", "agents", "tmux", "codex", "title", "snippet", "zshrc"} {
 		if fileExists(p[k]) {
 			t.Fatal(k)
 		}

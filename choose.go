@@ -49,7 +49,7 @@ func (m *paneMenu) render(height int) string {
 	if m.visible > 0 && m.cursor >= m.first+m.visible {
 		m.first = m.cursor - m.visible + 1
 	}
-	fmt.Fprintf(&b, "%s  |  ↑/↓ 选择  Enter 或点击跳转  r 改窗口名  Esc 关闭", summary([]machine{{data: Snapshot{Panes: m.rows}}}))
+	fmt.Fprintf(&b, "%s  |  ↑/↓ 选择  Enter 或点击跳转  r 已读  R 改窗口名  Esc 关闭", summary([]machine{{data: Snapshot{Panes: m.rows}}}))
 	b.WriteString("\033[2;1H  STATE     AGENT    SESSION:WIN.PANE  窗口名 · 标题 / 项目")
 	if len(m.rows) == 0 {
 		b.WriteString("\033[3;1H当前没有正在运行的 AI 工具")
@@ -175,6 +175,8 @@ func choosePane(ctx context.Context, client string) error {
 		return err
 	}
 	defer term.Restore(fd, original)
+	resume := pauseForChooser(ctx, client)
+	defer resume()
 	// Disable wrapping so long session names cannot move the mouse targets.
 	fmt.Print("\033[?25l\033[?7l\033[?2004h\033[?1000h\033[?1006h")
 	defer fmt.Print("\033[0m\033[?1006l\033[?1000l\033[?2004l\033[?7h\033[?25h")
@@ -248,6 +250,11 @@ func choosePane(ctx context.Context, client string) error {
 			}
 			menu.notice = ""
 			if key == "r" && menu.visible > 0 {
+				menu.notice = markRead(ctx, menu.rows[menu.cursor])
+				refresh = true
+				continue
+			}
+			if key == "R" && menu.visible > 0 {
 				menu.editing, menu.input = true, ""
 				continue
 			}

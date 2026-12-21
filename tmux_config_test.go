@@ -86,6 +86,126 @@ func TestConfigGlobalScopeAndReload(t *testing.T) {
 	}
 }
 
+func TestClientSessionChangeResetsOnlyItsViewer(t *testing.T) {
+	ctx, call := configServer(t)
+	if call("display-message", "-p", tmuxWithPopupFocus) != "1" {
+		t.Skip("requires popup focus reporting")
+	}
+	call("new-session", "-d", "-s", "other", "exec sleep 30")
+	call("set", "-g", "status", "off")
+	call("source-file", "examples/tmux.conf")
+
+	// Two detached sessions provide real PTYs for two clients watching %0.
+	attach := func(name string) string {
+		return call("new-session", "-d", "-s", name, "-PF", "#{pane_tty}",
+			"env", "TMUX=", "TMUX_PANE=", "TERM=xterm-256color",
+			"tmux", "-S", os.Getenv("TMUX_NOTIFY_SOCKET"), "attach", "-t", "personal")
+	}
+	first, second := attach("host1"), attach("host2")
+	deadline := time.Now().Add(3 * time.Second)
+	for len(strings.Fields(call("list-clients", "-F", "#{client_tty}"))) < 2 {
+		if time.Now().After(deadline) {
+			t.Fatal("clients did not attach")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	key1, key2 := "@tn_view_"+first, "@tn_view_"+second
+	call("switch-client", "-c", first, "-t", "other")
+	call("switch-client", "-c", first, "-t", "personal")
+	if call("show", "-gqv", key1) != "" {
+		t.Fatal("session switch counted as terminal focus-in")
+	}
+	call("set", "-g", key1, "123:first:100:104")
+	call("set", "-g", key2, "123:second:100:104")
+	call("set", "-p", "-t", "%0", "@tn_stay", "123")
+	for _, session := range []string{"other", "personal"} {
+		call("switch-client", "-c", first, "-t", session)
+		if call("show", "-gqv", key1) != "in" || call("show", "-gqv", key2) != "123:second:100:104" ||
+			call("show", "-pqv", "-t", "%0", "@tn_stay") != "123" {
+			t.Fatalf("incorrect viewer reset on switch to %s", session)
+		}
+	}
+
+	// With the window linked, switching windows also leaves the pane
+	// focused in the other session. Only the first client's timer restarts.
+	call("link-window", "-s", "personal:0", "-t", "other:1")
+	call("switch-client", "-c", second, "-t", "other")
+	call("new-window", "-d", "-t", "personal:1", "exec sleep 30")
+	call("set", "-g", key1, "in")
+	call("set", "-g", key2, "in")
+	s := Snapshot{Panes: parsePanes("%0\t0\tagy\tagy:done:agy:14\t0.0\tpersonal\t-")}
+	observe := func(tty string, second int64) {
+		t.Helper()
+		cs, err := clients(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cs {
+			if c.tty == tty {
+				c.viewer.timeout = time.Second
+				observeDone(ctx, c, s, time.Unix(second, 0))
+				return
+			}
+		}
+		t.Fatal("missing viewer", tty)
+	}
+	observe(first, 100)
+	observe(second, 100)
+	call("select-window", "-t", "personal:1")
+	call("select-window", "-t", "personal:0")
+	observe(first, 101)
+	if s.Panes[0].State != "done" || !strings.HasSuffix(call("show", "-gqv", key1), ":101000:101000") {
+		t.Fatal("window switch did not reset the returning viewer")
+	}
+	resume := pauseForChooser(ctx, first)
+	observe(first, 102)
+	if s.Panes[0].State != "done" || call("show", "-gqv", key1) != "in" {
+		t.Fatal("chooser allowed a background read")
+	}
+	observe(second, 102)
+	resume()
+	if s.Panes[0].State != "idle" || call("show", "-gqv", "@tn_popup_"+first) != "" {
+		t.Fatal("chooser affected another client's continuous view or did not release its marker")
+	}
+}
+
+func TestFocusHookUpgradeAndOwnership(t *testing.T) {
+	ctx, call := configServer(t)
+	if call("display-message", "-p", tmuxWithPopupFocus) != "1" {
+		t.Skip("requires popup focus reporting")
+	}
+	const old = "pane-focus-out[73462]"
+	const changed = "client-session-changed[73462]"
+	call("set-hook", "-g", old, "set-option -pu @tn_stay")
+	call("set", "-g", "@tn_hook_pane-focus-out", call("show", "-gqv", old))
+	call("source-file", "examples/tmux.conf")
+	if call("show", "-gqv", "@tn_auto_read") != "1" || !strings.Contains(call("show", "-gqv", old), "@tn_stay out") {
+		t.Fatal("did not upgrade the managed focus hook")
+	}
+	for stay, want := range map[string]string{"123": "", "out": "out"} {
+		call("set", "-p", "-t", "%0", "@tn_stay", stay)
+		call("copy-mode", "-t", "%0")
+		call("send-keys", "-t", "%0", "-X", "cancel")
+		if got := call("show", "-pqv", "-t", "%0", "@tn_stay"); got != want {
+			t.Fatalf("copy-mode round trip changed %q to %q, want %q", stay, got, want)
+		}
+	}
+	call("set-hook", "-g", changed, "display-message custom")
+	call("source-file", "examples/tmux.conf")
+	if call("show", "-gqv", "@tn_auto_read") != "" {
+		t.Fatal("auto-read still enabled with a conflicting hook")
+	}
+	unload(ctx)
+	if call("show", "-gqv", changed) != "display-message custom" || call("show", "-gqv", "@tn_hook_client-session-changed") != "" {
+		t.Fatal("did not preserve the user hook or remove the saved hook")
+	}
+	for _, name := range []string{"session-window-changed", "pane-mode-changed", "pane-focus-in", "pane-focus-out"} {
+		if call("show", "-gqv", name+"[73462]") != "" {
+			t.Fatalf("managed hook %s left behind", name)
+		}
+	}
+}
+
 func TestConfigWidthNumeric(t *testing.T) {
 	ctx, call := configServer(t)
 	for original, want := range map[string]string{"9": "80", "120": "120"} {

@@ -14,12 +14,40 @@ import (
 
 const tmuxBlock = "# >>> tmux-notify >>>\nsource-file -q ~/.local/share/tmux-notify/tmux.conf\n# <<< tmux-notify <<<\n"
 
+// Keep the override local to interactive tmux shells. Let the shell resolve
+// the original executable so version managers and CLI updates keep working.
+const codexShellStart = `# >>> tmux-notify codex >>>
+case $- in
+    *i*)
+        if [ -n "${TMUX-}" ] && [ -n "${TMUX_PANE-}" ] &&`
+const codexShellEnd = `
+           ! alias codex >/dev/null 2>&1 && ! typeset -f codex >/dev/null 2>&1; then
+            alias codex="codex -c 'tui.terminal_title=[\"status\",\"thread-id\"]'"
+        fi
+        ;;
+esac
+# <<< tmux-notify codex <<<
+`
+
+const codexShellBlock = codexShellStart + codexShellEnd
+
+// A Bash login profile may source .bashrc or another profile and then declare
+// codex(). Leave the alias to the outermost profile so Bash can parse that
+// declaration. Check BASH_VERSION first because other shells also read .profile.
+const codexBashrcBlock = codexShellStart + "\n           ! shopt -q login_shell &&" + codexShellEnd
+const codexBashProfileBlock = codexShellStart + `
+           [ -n "${BASH_VERSION-}" ] && [ -z "${BASH_SOURCE[1]-}" ] &&` + codexShellEnd
+
 func editTmux(data []byte, remove bool) ([]byte, error) {
+	return editBlock(data, tmuxBlock, remove)
+}
+
+func editBlock(data []byte, block string, remove bool) ([]byte, error) {
 	s := string(data)
 	if remove {
-		return []byte(strings.Replace(s, tmuxBlock, "", 1)), nil
+		return []byte(strings.Replace(s, block, "", 1)), nil
 	}
-	if strings.Contains(s, tmuxBlock) {
+	if strings.Contains(s, block) {
 		return data, nil
 	}
 	if strings.Contains(s, "# >>> tmux-notify") {
@@ -28,7 +56,7 @@ func editTmux(data []byte, remove bool) ([]byte, error) {
 	if len(s) > 0 && !strings.HasSuffix(s, "\n") {
 		s += "\n"
 	}
-	return []byte(s + tmuxBlock), nil
+	return []byte(s + block), nil
 }
 
 func jsonObject(data []byte) (map[string]any, error) {

@@ -39,6 +39,9 @@ func printPreview(out io.Writer, home string, changes []change) {
 			action = "删除"
 		}
 		label := labels[c.kind]
+		if slices.Contains(codexShellFiles, c.kind) {
+			label = "Codex 的 tmux 专用别名"
+		}
 		if agent, ok := agentLabels[c.kind]; ok {
 			label = agent + " 通知设置"
 		}
@@ -75,6 +78,7 @@ func printInstallResult(out io.Writer, agents, selected []string, previous strin
 			fmt.Fprintf(out, "\n请在 tmux 中重新启动 %s。\n", agentList(selected))
 		}
 		if slices.Contains(selected, "codex") {
+			fmt.Fprintln(out, "使用 Zsh 或 Bash 时，在 tmux 新窗格里直接输入 codex。普通终端的标题配置保持不变。")
 			fmt.Fprintln(out, "在 Codex 中输入 /hooks，核对并信任 tmux-notify 的命令。")
 		}
 	}

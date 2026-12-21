@@ -40,6 +40,7 @@ func TestManifestDamage(t *testing.T) {
 	put(t, p["claude"], `{"theme":"dark"}`)
 	put(t, p["title"], "[tui]\nterminal_title = ['model']\n")
 	mustSetup(t, "install", "--agents", "all")
+	legacyTitleInstall(t, p)
 	initial := get(t, p["state"])
 	for _, field := range []string{"Original", "Existed", "Digest", "Path", "wrong-path", "missing-agent", "missing-snippet", "wrong-backup", "missing-title", "missing-backup-new-file", "original-on-new-file", "false-existed", "bad-hex"} {
 		t.Run(field, func(t *testing.T) {
@@ -142,6 +143,7 @@ func TestLegacyRecordChecksAndUpgrade(t *testing.T) {
 		put(t, p["claude"], "")
 		put(t, p["codex"], `{"keep":true}`)
 		mustSetup(t, "install", "--agents", "all")
+		legacyTitleInstall(t, p)
 		var m manifest
 		if err := json.Unmarshal([]byte(get(t, p["state"])), &m); err != nil {
 			t.Fatal(err)
@@ -172,8 +174,12 @@ func TestLegacyRecordChecksAndUpgrade(t *testing.T) {
 
 		put(t, p["state"], string(legacy))
 		mustSetup(t, "install", "--agents", "all")
+		m = manifest{}
 		if err := json.Unmarshal([]byte(get(t, p["state"])), &m); err != nil || m.Version != 2 || m.Integrity != m.checksum() {
 			t.Fatalf("failed to upgrade: %v", err)
+		}
+		if _, owned := m.Files["title"]; owned || get(t, p["title"]) != originalTitle {
+			t.Fatal("legacy title was not released during migration")
 		}
 		mustSetup(t, "uninstall")
 		if get(t, p["title"]) != originalTitle || get(t, p["claude"]) != "" || get(t, p["codex"]) != `{"keep":true}` {

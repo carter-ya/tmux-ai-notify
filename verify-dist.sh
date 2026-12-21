@@ -34,17 +34,22 @@ for os in darwin linux; do
 done
 
 export HOME="$tmp/home" TMUX_NOTIFY_SOCKET="$tmp/absent" PATH="$tmp:$PATH"
-unset TMUX TMUX_PANE XDG_CACHE_HOME XDG_CONFIG_HOME CODEX_HOME CLAUDE_CONFIG_DIR
+unset TMUX TMUX_PANE XDG_CACHE_HOME XDG_CONFIG_HOME CODEX_HOME CLAUDE_CONFIG_DIR ZDOTDIR
+export SHELL=/bin/bash
 mkdir "$HOME"
 for agent in codex agy; do
     printf '#!/bin/sh\nexit 1\n' > "$tmp/$agent"
     chmod +x "$tmp/$agent"
 done
 "$tmp/$native/install.sh" --agents codex --tab off > "$tmp/local.log"
+test ! -e "$HOME/.codex/config.toml"
+grep -Fq 'tui.terminal_title' "$HOME/.bashrc"
 grep -Fq './uninstall.sh' "$tmp/local.log"
 test "$("$HOME/.local/bin/tmux-notify" --version)" = "tmux-notify $(cat VERSION)"
 "$tmp/$native/install.sh" --upgrade
 "$tmp/$native/uninstall.sh"
+test ! -e "$HOME/.bashrc"
+test ! -e "$HOME/.profile"
 test ! -e "$HOME/.local/bin/tmux-notify"
 test ! -e "$HOME/.local/share/tmux-notify/install.json"
 

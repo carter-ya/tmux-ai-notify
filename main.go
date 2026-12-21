@@ -24,12 +24,12 @@ var appVersion = strings.TrimSpace(versionFile)
 
 const usage = `tmux-notify — monitor foreground AI agents in tmux
 
-  tmux-notify install [--agents codex,claude,agy] [--tab auto|dot|color|title|off] [--mouse on|keep]
+  tmux-notify install [--agents codex,claude,agy] [--tab auto|emoji|dot|color|title|off] [--mouse on|keep]
   tmux-notify install --upgrade [--mouse on|keep] [--dry-run]  Update existing integrations only
   tmux-notify --version                         Show the program version
   tmux-notify uninstall
   tmux-notify list [ssh-host ...]                 Show a local or multi-host report
-  tmux-notify watch [-title] [-tab dot|color] [-interval 3s] [ssh-host ...]
+  tmux-notify watch [-title] [-tab dot|color|emoji] [-interval 3s] [ssh-host ...]
   tmux-notify status                              Local tmux status line
   tmux-notify snapshot                            Local JSON for SSH
   tmux-notify hooks codex|claude|agy              Print a hook config fragment
@@ -72,6 +72,9 @@ func run(ctx context.Context, args []string) error {
 	case "install", "uninstall":
 		return setup(ctx, args)
 	case "choose":
+		// tmux sends SIGHUP when it closes the popup from outside.
+		ctx, stop := signal.NotifyContext(ctx, syscall.SIGHUP)
+		defer stop()
 		client, err := chooserClient(ctx, args[1:])
 		if err != nil {
 			return err
@@ -100,9 +103,11 @@ func run(ctx context.Context, args []string) error {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		var s Snapshot
+		var animate func()
 		var err error
+		now := time.Now()
 		if len(args) == 2 {
-			s, err = clientStatus(ctx, args[1])
+			s, animate, err = clientStatus(ctx, args[1], now)
 		} else {
 			s, err = local(ctx)
 		}
@@ -112,8 +117,10 @@ func run(ctx context.Context, args []string) error {
 				return err
 			}
 			if len(args) == 2 {
-				frame := int(time.Now().Unix() / 2 % int64(len(spinner)))
-				fmt.Println(statusSummary(s, frame, os.Getenv("NO_COLOR") == ""))
+				fmt.Println(statusSummary(s, statusFrame(now), os.Getenv("NO_COLOR") == ""))
+				if animate != nil {
+					animate()
+				}
 			} else {
 				fmt.Println(summary([]machine{{data: s}}))
 			}
@@ -126,10 +133,10 @@ func run(ctx context.Context, args []string) error {
 	case "demo":
 		fmt.Print(table([]machine{
 			{name: "macbook", data: Snapshot{Panes: []Pane{
-				{"api", "1.0", "%2", "codex", "run"},
-				{"web", "0.1", "%5", "claude", "done"},
+				{Session: "api", Window: "1.0", ID: "%2", Agent: "codex", State: "run"},
+				{Session: "web", Window: "0.1", ID: "%5", Agent: "claude", State: "done"},
 			}}, titles: map[string]string{"%2": "接口 · 校验订单状态", "%5": "前端 · 登录页"}},
-			{name: "dev-box", data: Snapshot{Panes: []Pane{{"infra", "2.0", "%2", "claude", "wait"}, {"agent", "0.0", "%7", "agy", "run"}}}},
+			{name: "dev-box", data: Snapshot{Panes: []Pane{{Session: "infra", Window: "2.0", ID: "%2", Agent: "claude", State: "wait"}, {Session: "agent", Window: "0.0", ID: "%7", Agent: "agy", State: "run"}}}},
 		}, stdoutStyle()))
 		return nil
 	case "watch", "list":
@@ -155,7 +162,7 @@ func dashboard(ctx context.Context, args []string) (err error) {
 	var tab string
 	var interval time.Duration
 	if watch {
-		flags.StringVar(&tab, "tab", "", "iTerm2 tab signal: color or dot")
+		flags.StringVar(&tab, "tab", "", "emoji title or iTerm2 color or dot")
 		flags.BoolVar(&title, "title", false, "set the terminal tab title (outside tmux)")
 		flags.DurationVar(&interval, "interval", 3*time.Second, "delay between polls")
 	}
@@ -177,8 +184,11 @@ func dashboard(ctx context.Context, args []string) (err error) {
 	}
 	style := stdoutStyle()
 	tty := style.terminal
-	if tab != "" && tab != "color" && tab != "dot" {
-		return fmt.Errorf("expected -tab color or -tab dot")
+	titleMode := "title"
+	if tab == "emoji" {
+		title, titleMode, tab = true, "emoji", ""
+	} else if tab != "" && tab != "color" && tab != "dot" {
+		return fmt.Errorf("expected -tab color, -tab dot or -tab emoji")
 	}
 	if (title || tab != "") && (!tty || os.Getenv("TMUX") != "") {
 		return fmt.Errorf("-title and -tab require a terminal outside tmux")
@@ -208,18 +218,30 @@ func dashboard(ctx context.Context, args []string) (err error) {
 	if tty {
 		titles = &codexTitles{}
 	}
-	monitor(ctx, names, interval, titles, func(ms []machine) {
+	var animate func([]machine)
+	if title {
+		lastTitle := ""
+		animate = func(ms []machine) {
+			data := tabSequence(titleMode, tabSignal(ms), watchTitle(ms, statusFrame(time.Now())))
+			if data != lastTitle {
+				fmt.Print(data)
+				lastTitle = data
+			}
+		}
+	}
+	monitor(ctx, names, interval, titles, animate, func(ms []machine) {
 		var out strings.Builder
 		if watch && tty {
 			style.width, _, _ = term.GetSize(int(os.Stdout.Fd()))
 			// Keep the cursor off the right margin when clearing line tails.
 			style.width = max(0, style.width-1)
-			if signal := tabSignal(ms); tab != "" && signal != lastSignal {
+			signal := tabSignal(ms)
+			if tab != "" && signal != lastSignal {
 				out.WriteString(tabSequence(tab, signal, ""))
 				lastSignal = signal
 			}
-			if title {
-				fmt.Fprintf(&out, "\033]0;%s\a", watchTitle(ms))
+			if animate != nil {
+				animate(ms)
 			}
 		}
 		report := table(ms, style)

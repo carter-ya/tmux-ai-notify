@@ -128,7 +128,7 @@ esac`
 		t.Fatal("unexpected SSH option")
 	}
 	var result string
-	monitor(ctx, []string{"local", "ok", "bad", "broken", "missingSession", "emptySession", "missingWindow", "badWindow"}, 0, nil, func(ms []machine) { result = table(ms, reportStyle{}) })
+	monitor(ctx, []string{"local", "ok", "bad", "broken", "missingSession", "emptySession", "missingWindow", "badWindow"}, 0, nil, nil, func(ms []machine) { result = table(ms, reportStyle{}) })
 	if !strings.Contains(result, "AI WAIT 1  OFFLINE 6") || strings.ContainsAny(result, "\x1b\a") {
 		t.Fatal(result)
 	}
@@ -283,7 +283,7 @@ esac`
 	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(fake), 0700); err != nil {
 		t.Fatal(err)
 	}
-	s, err := clientStatus(context.Background(), "1234")
+	s, _, err := clientStatus(context.Background(), "1234", time.Now())
 	if err != nil || len(s.Panes) != 1 || s.Panes[0].Session != "selected" {
 		t.Fatalf("scope lost: %v %v", s, err)
 	}

@@ -17,11 +17,13 @@ import (
 var paneID = regexp.MustCompile(`^%[0-9]+$`)
 
 type Pane struct {
-	Session string `json:"session"`
-	Window  string `json:"window"`
-	ID      string `json:"pane"`
-	Agent   string `json:"agent"`
-	State   string `json:"state"`
+	Session    string `json:"session"`
+	Window     string `json:"window"`
+	ID         string `json:"pane"`
+	Agent      string `json:"agent"`
+	State      string `json:"state"`
+	completion string // Local identity of this Stop event. Never exported in snapshots.
+	receipt    string // Pane's existing read receipt when this Stop was observed.
 }
 
 type Snapshot struct {
@@ -65,22 +67,32 @@ func parsePanes(raw string) []Pane {
 		}
 		p := Pane{ID: f[0], Window: f[4], Session: f[5]}
 		cmd := strings.TrimPrefix(filepath.Base(f[2]), "-")
+		title, read, _ := strings.Cut(f[6], "\t")
 		if cmd == "codex" {
-			p.Agent, p.State = "codex", codexState(f[6])
-			seen[p.ID] = true
-			panes = append(panes, p)
-			continue
+			p.Agent = "codex"
+			p.State, p.completion = codexCompletion(title)
+		} else {
+			agent, value, _ := strings.Cut(f[3], ":")
+			state, command, _ := strings.Cut(value, ":")
+			command, _, _ = strings.Cut(command, ":")
+			// Also verify the recorded identity when reading options created by
+			// older hooks, which could claim an unrelated foreground program.
+			if agent != "codex" && events[agent] != nil && validState(state) && command == f[2] &&
+				(cmd == agent || versionName.MatchString(cmd) && cmd == nativeVersion(agent)) {
+				p.Agent, p.State = agent, state
+				if state == "done" {
+					p.completion = digest([]byte(f[3]))
+				}
+			}
+			if events[cmd] != nil && p.Agent != cmd {
+				p.Agent, p.State = cmd, "unknown"
+			}
 		}
-		agent, value, _ := strings.Cut(f[3], ":")
-		state, command, _ := strings.Cut(value, ":")
-		// Also verify the recorded identity when reading options created by
-		// older hooks, which could claim an unrelated foreground program.
-		if agent != "codex" && events[agent] != nil && validState(state) && command == f[2] &&
-			(cmd == agent || versionName.MatchString(cmd) && cmd == nativeVersion(agent)) {
-			p.Agent, p.State = agent, state
-		}
-		if events[cmd] != nil && p.Agent != cmd {
-			p.Agent, p.State = cmd, "unknown"
+		if p.State == "done" {
+			p.receipt = read
+			if read != "" && read == p.completion {
+				p.State = "idle"
+			}
 		}
 		if p.Agent != "" {
 			seen[p.ID] = true
@@ -94,7 +106,7 @@ func local(ctx context.Context) (Snapshot, error) {
 	return localSession(ctx, "")
 }
 
-const paneFormat = "#{pane_id}\t#{pane_dead}\t#{pane_current_command}\t#{" + paneOption + "}\t#{window_index}.#{pane_index}\t#{session_name}\t#{s/[^a-zA-Z0-9 .|…-]/ /:pane_title}"
+const paneFormat = "#{pane_id}\t#{pane_dead}\t#{pane_current_command}\t#{" + paneOption + "}\t#{window_index}.#{pane_index}\t#{session_name}\t#{s/[^a-zA-Z0-9 .|…-]/ /:pane_title}\t#{@tn_read}"
 
 func localSession(ctx context.Context, session string) (Snapshot, error) {
 	args := []string{"list-panes", "-F", paneFormat}

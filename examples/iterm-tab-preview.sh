@@ -4,14 +4,33 @@ set -eu
 
 mode=${1:-color}
 case "$mode" in
-    color|dot) ;;
-    *) echo "Usage: $0 [color|dot]" >&2; exit 2 ;;
+    color|dot|emoji) ;;
+    *) echo "Usage: $0 [color|dot|emoji]" >&2; exit 2 ;;
 esac
 
 if [ ! -t 1 ] || [ "${TERM_PROGRAM:-}" != iTerm.app ] ||
    [ -n "${TMUX:-}${STY:-}${SSH_CONNECTION:-}${SSH_TTY:-}" ]; then
     echo '请在本机 iTerm2 新建的普通 Tab 中运行，避开 SSH、tmux 和 screen。' >&2
     exit 1
+fi
+
+if [ "$mode" = emoji ]; then
+    trap 'printf "\033]0;\007"' EXIT
+    trap 'exit 130' INT TERM HUP
+    echo '标题预览 · 切换到另一个标签页，观察后台输出时的彩色圆点。'
+    for state in run wait; do
+        for frame in ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏; do
+            case "$state" in
+                run) label="🟡 ${frame}1 dev-server" ;;
+                wait) label="🔴 !2 ${frame}3 ✓4 production" ;;
+            esac
+            printf '\033]0;%s\007\r\033[K%s' "$label" "$label"
+            sleep 0.5
+        done
+    done
+    printf '\033]0;🟢 ✓5 ○4 TK-M6\007\r\033[K🟢 ✓5 ○4 TK-M6\n'
+    sleep 6
+    exit
 fi
 
 paint() {

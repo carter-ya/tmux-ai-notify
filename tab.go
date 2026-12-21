@@ -10,14 +10,18 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 type tabClient struct {
 	pid, tty, session, terminal, mode string
+	viewer                            viewer
 }
 
 func clients(ctx context.Context) ([]tabClient, error) {
-	const format = "#{client_pid}\t#{client_tty}\t#{session_id}\t#{client_control_mode}\t#{@tn_tab}\t#{client_termtype}\t#{TERM_PROGRAM}\t#{LC_TERMINAL}"
+	format := "#{client_pid}\t#{client_tty}\t#{session_id}\t#{client_control_mode}\t#{@tn_tab}\t#{client_termtype}\t#{TERM_PROGRAM}\t#{LC_TERMINAL}\t" +
+		"#{pane_id}\t#{focus-events}\t#{client_flags}\t#{@tmux_notify_done_timeout}\t#{@tn_stay}\t" + autoReadFormat + "\t#{pane_in_mode}\t#{status-interval}\t#{@tn_window}"
 	raw, err := tmux(ctx, "list-clients", "-F", format)
 	if err != nil {
 		return nil, err
@@ -25,7 +29,7 @@ func clients(ctx context.Context) ([]tabClient, error) {
 	var out []tabClient
 	for _, line := range strings.Split(string(raw), "\n") {
 		f := strings.Split(line, "\t")
-		if len(f) != 8 || f[2] == "" {
+		if (len(f) != 8 && len(f) != 17) || f[2] == "" {
 			continue
 		}
 		// Retain the session even for clients without a writable terminal.
@@ -37,14 +41,14 @@ func clients(ctx context.Context) ([]tabClient, error) {
 		if term == "" {
 			term = f[6] + " " + f[7]
 		}
-		out = append(out, tabClient{f[0], f[1], f[2], term, f[4]})
+		out = append(out, tabClient{f[0], f[1], f[2], term, f[4], focusedViewer(f)})
 	}
 	return out, nil
 }
 
 func tabMode(mode, term string) string {
 	switch mode {
-	case "color", "dot", "title", "off":
+	case "color", "dot", "title", "emoji", "off":
 		return mode
 	case "auto":
 		// SSH often forwards only TERM=xterm-256color. OSC 0 works without
@@ -85,23 +89,22 @@ func tabSignal(ms []machine) string {
 	return ""
 }
 
-// Keep the running symbol static so the title changes only with the counts.
-func tabSummary(ms []machine) string {
+func tabSummary(ms []machine, frame int) string {
 	parts := summaryParts(ms, func(state string, n int) string {
-		return stateIcon(state, 0, false) + strconv.Itoa(n)
+		return stateIcon(state, frame, false) + strconv.Itoa(n)
 	})
 	return strings.Join(parts, " ")
 }
 
 // Show all counts before the list of machines that need input.
-func watchTitle(ms []machine) string {
+func watchTitle(ms []machine, frame int) string {
 	var names []string
 	for _, m := range ms {
 		if tabSignal([]machine{m}) == "attention" {
 			names = append(names, clean(m.name))
 		}
 	}
-	label := tabSummary(ms)
+	label := tabSummary(ms, frame)
 	if label == "" {
 		return "AI 0"
 	}
@@ -116,6 +119,10 @@ func tabSequence(mode, signal, title string) string {
 	switch mode {
 	case "title+dot":
 		return tabSequence("title", signal, title) + tabSequence("dot", signal, "")
+	case "emoji":
+		// The activity spinner can hide iTerm's native dot, but not title text.
+		prefix := map[string]string{"attention": "🔴 ", "run": "🟡 ", "done": "🟢 "}[signal]
+		return tabSequence("title", signal, prefix+title)
 	case "dot":
 		if rgb != "" {
 			rgb = "#" + rgb
@@ -136,24 +143,24 @@ func tabSequence(mode, signal, title string) string {
 // from a tmux status job. No path from an agent payload is accepted.
 var ttyPattern = regexp.MustCompile(`^/dev/(pts/[0-9]+|ttys[0-9]+)$`)
 
-func outputTTY(path, data string) error {
+func openTTY(path string) (*os.File, error) {
 	if !ttyPattern.MatchString(path) {
-		return fmt.Errorf("invalid client tty")
+		return nil, fmt.Errorf("invalid client tty")
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NOCTTY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return err
+		f.Close()
+		return nil, err
 	}
 	if info.Mode()&os.ModeCharDevice == 0 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
-		return fmt.Errorf("not an owned terminal")
+		f.Close()
+		return nil, fmt.Errorf("not an owned terminal")
 	}
-	_, err = f.WriteString(data)
-	return err
+	return f, nil
 }
 
 func tabKey(path string) string { return "@tn_tty_" + filepath.Base(path) }
@@ -169,7 +176,10 @@ func clearTab(ctx context.Context, path string) {
 	}
 	f := strings.Fields(string(prev))
 	if len(f) == 3 || len(f) == 4 {
-		_ = outputTTY(path, tabSequence(f[1], "", ""))
+		if tty, err := openTTY(path); err == nil {
+			_, _ = tty.WriteString(tabSequence(f[1], "", ""))
+			tty.Close()
+		}
 	}
 	_, _ = tmux(ctx, "set-option", "-gu", key)
 }
@@ -180,7 +190,7 @@ const titleRefresh = 15 * time.Second
 
 func tabUpdate(prev string, c tabClient, all Snapshot, host string, now time.Time) (data, record string) {
 	mode := tabMode(c.mode, c.terminal)
-	withTitle := mode == "title" || mode == "title+dot"
+	withTitle := mode == "title" || mode == "title+dot" || mode == "emoji"
 	ms := []machine{{data: all}}
 	signal := tabSignal(ms)
 	old := strings.Fields(prev)
@@ -197,7 +207,8 @@ func tabUpdate(prev string, c tabClient, all Snapshot, host string, now time.Tim
 	record = c.pid + " " + mode + " " + signal
 	var title, counts string
 	if withTitle {
-		label := tabSummary(ms)
+		// The rendered cache key changes with the frame only when RUN is present.
+		label := tabSummary(ms, statusFrame(now))
 		title = strings.TrimSpace(label + " " + host)
 		// Preserve the four-field cache layout for cleanup by older clients.
 		counts = strings.ReplaceAll(label, " ", "")
@@ -214,7 +225,10 @@ func tabUpdate(prev string, c tabClient, all Snapshot, host string, now time.Tim
 				return "", ""
 			}
 		}
-		return tabSequence("title", signal, title), record
+		if mode == "title+dot" {
+			mode = "title"
+		}
+		return tabSequence(mode, signal, title), record
 	}
 	if owned && old[1] != mode {
 		data = tabSequence(old[1], "", "")
@@ -222,30 +236,98 @@ func tabUpdate(prev string, c tabClient, all Snapshot, host string, now time.Tim
 	return data + tabSequence(mode, signal, title), record
 }
 
-func updateTab(ctx context.Context, c tabClient, all Snapshot) {
+func hasRun(s Snapshot) bool {
+	for _, p := range s.Panes {
+		if p.State == "run" {
+			return true
+		}
+	}
+	return false
+}
+
+func updateTab(ctx context.Context, c tabClient, all Snapshot, now time.Time) func() {
 	if !ttyPattern.MatchString(c.tty) {
-		return
+		return nil
 	}
 	key := tabKey(c.tty)
 	prev, err := tmux(ctx, "show-options", "-gqv", key)
 	if err != nil {
-		return
+		return nil
 	}
 	host, _ := os.Hostname()
-	data, next := tabUpdate(string(prev), c, all, strings.Split(host, ".")[0], time.Now())
-	if data == "" || outputTTY(c.tty, data) != nil {
-		return
+	host = strings.Split(host, ".")[0]
+	data, next := tabUpdate(string(prev), c, all, host, now)
+	if data == "" {
+		return nil
+	}
+	tty, err := openTTY(c.tty)
+	if err != nil {
+		return nil
+	}
+	if _, err := tty.WriteString(data); err != nil {
+		tty.Close()
+		return nil
 	}
 	if next == "" {
 		_, _ = tmux(ctx, "set-option", "-gu", key)
 	} else {
-		_, _ = tmux(ctx, "set-option", "-g", key, next)
+		_, err = tmux(ctx, "set-option", "-g", key, next)
+	}
+	mode := tabMode(c.mode, c.terminal)
+	if mode == "title+dot" {
+		mode = "title"
+	}
+	if err != nil || (mode != "title" && mode != "emoji") || !hasRun(all) {
+		tty.Close()
+		return nil
+	}
+	// Finish this status job on the same verified descriptor. Never reopen
+	// a potentially reassigned tty or query tmux for an animation frame.
+	return func() {
+		defer tty.Close()
+		// Uninstall removes the binary before clearing the title. A status
+		// job already in progress must not put the old title back afterwards.
+		exe, err := os.Executable()
+		if err != nil {
+			return
+		}
+		original, err := os.Stat(exe)
+		if err != nil {
+			return
+		}
+		ms := []machine{{data: all}}
+		signal := tabSignal(ms)
+		fds := []unix.PollFd{{Fd: int32(os.Stdout.Fd())}}
+		ticker := time.NewTicker(titleFrameInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case tick := <-ticker.C:
+				if ctx.Err() != nil || tick.Sub(now) >= 2*time.Second {
+					return
+				}
+				// tmux closes the status output socket on detach or replacement.
+				if n, err := unix.Poll(fds, 0); err != nil || n != 0 {
+					return
+				}
+				if current, err := os.Stat(exe); err != nil || !os.SameFile(original, current) {
+					return
+				}
+				label := tabSummary(ms, statusFrame(tick))
+				title := strings.TrimSpace(label + " " + host)
+				if _, err := tty.WriteString(tabSequence(mode, signal, title)); err != nil {
+					return
+				}
+			}
+		}
 	}
 }
 
 // A linked window can appear under multiple sessions. Partition before pane
 // deduplication so the status bar always uses the attached session's indices.
-func tabSnapshots(ctx context.Context, session string) (Snapshot, Snapshot, error) {
+func tabSnapshots(ctx context.Context, c tabClient) (Snapshot, Snapshot, error) {
 	raw, err := tmux(ctx, "list-panes", "-a", "-F", "#{session_id}\t"+paneFormat)
 	if err != nil {
 		return Snapshot{}, Snapshot{}, err
@@ -258,7 +340,7 @@ func tabSnapshots(ctx context.Context, session string) (Snapshot, Snapshot, erro
 			continue
 		}
 		target := &other
-		if id == session {
+		if id == c.session {
 			target = &here
 			pane, _, _ := strings.Cut(fields, "\t")
 			localIDs[pane] = true
@@ -269,6 +351,7 @@ func tabSnapshots(ctx context.Context, session string) (Snapshot, Snapshot, erro
 	// parsePanes keeps the first occurrence of each pane ID. Parse once,
 	// with the current session first, so linked panes count only once.
 	all := activeSnapshot(here.String() + other.String())
+	observeDone(ctx, c, all, time.Now())
 	var current Snapshot
 	for _, p := range all.Panes {
 		if localIDs[p.ID] {
@@ -278,24 +361,28 @@ func tabSnapshots(ctx context.Context, session string) (Snapshot, Snapshot, erro
 	return current, all, nil
 }
 
-func clientStatus(ctx context.Context, pid string) (Snapshot, error) {
+func clientStatus(ctx context.Context, pid string, now time.Time) (Snapshot, func(), error) {
 	cs, err := clients(ctx)
 	if err != nil {
-		return Snapshot{}, err
+		return Snapshot{}, nil, err
 	}
 	for _, c := range cs {
 		if c.pid != pid {
 			continue
 		}
 		if !ttyPattern.MatchString(c.tty) || tabMode(c.mode, c.terminal) == "off" {
-			updateTab(ctx, c, Snapshot{})
-			return localSession(ctx, c.session)
+			updateTab(ctx, c, Snapshot{}, now)
+			s, err := localSession(ctx, c.session)
+			if err == nil {
+				observeDone(ctx, c, s, time.Now())
+			}
+			return s, nil, err
 		}
-		s, all, err := tabSnapshots(ctx, c.session)
-		if err == nil {
-			updateTab(ctx, c, all)
+		s, all, err := tabSnapshots(ctx, c)
+		if err != nil {
+			return Snapshot{}, nil, err
 		}
-		return s, err
+		return s, updateTab(ctx, c, all, now), nil
 	}
-	return Snapshot{}, fmt.Errorf("tmux client %q has no attached session", pid)
+	return Snapshot{}, nil, fmt.Errorf("tmux client %q has no attached session", pid)
 }

@@ -126,7 +126,11 @@ func hook(agent string, input io.Reader) error {
 	if version := nativeVersion(agent); version != "" {
 		match = "#{||:" + match + ",#{==:#{b:pane_current_command}," + version + "}}"
 	}
-	action := fmt.Sprintf(`set-option -pF -t %s %s "%s:%s:#{pane_current_command}"`, id, paneOption, agent, state)
+	stamp := ""
+	if state == "done" {
+		stamp = fmt.Sprintf(":%d", time.Now().UnixNano())
+	}
+	action := fmt.Sprintf(`set-option -pF -t %s %s "%s:%s:#{pane_current_command}%s"`, id, paneOption, agent, state, stamp)
 	if state == "clear" {
 		action = fmt.Sprintf("set-option -pu -t %s %s", id, paneOption)
 	}

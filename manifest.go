@@ -57,7 +57,7 @@ func (m manifest) validate(paths map[string]string) error {
 	default:
 		return fmt.Errorf("未知安装记录版本")
 	}
-	if !slices.Contains([]string{"auto", "dot", "color", "title", "off"}, m.Tab) || len(m.Agents) == 0 {
+	if !slices.Contains(installTabModes, m.Tab) || len(m.Agents) == 0 {
 		return fmt.Errorf("缺少有效的显示模式或 Agent 列表")
 	}
 	required := map[string]bool{"binary": true, "snippet": true, "agents": true, "tmux": true}
@@ -72,9 +72,11 @@ func (m manifest) validate(paths map[string]string) error {
 			return fmt.Errorf("缺少 %s 文件记录", key)
 		}
 	}
-	// When Codex's title was already suitable, installation never owned it.
+	// Old installations may own the title. New ones only manage the shell
+	// startup files that were changed for Codex.
 	for key, rec := range m.Files {
-		if !required[key] && !(key == "title" && required["codex"]) {
+		codexFile := key == "title" || m.Version == 2 && slices.Contains(codexShellFiles, key)
+		if !required[key] && !(codexFile && required["codex"]) {
 			return fmt.Errorf("多余的 %s 文件记录", key)
 		}
 		if !filepath.IsAbs(rec.Path) || rec.Path != paths[key] {
@@ -116,6 +118,15 @@ func (m manifest) validate(paths map[string]string) error {
 // Missing metadata is not a clean install when managed files or our hooks
 // survive. Do not reconstruct ownership from the user's current configuration.
 func checkOrphans(paths map[string]string) error {
+	for _, key := range codexShellFiles {
+		// Only inspect ordinary files. Do not follow a dotfile symlink or
+		// block on a special file when checking another shell's config.
+		if info, err := os.Lstat(paths[key]); err == nil && info.Mode().IsRegular() {
+			if data, err := os.ReadFile(paths[key]); err == nil && bytes.Contains(data, []byte("# >>> tmux-notify codex >>>")) {
+				return fmt.Errorf("install.json 缺失，但 %s 存在安装痕迹。请恢复原安装记录或核对并清理残留后重试", paths[key])
+			}
+		}
+	}
 	for _, key := range []string{"binary", "agents", "snippet", "tmux", "tmuxAlt", "codex", "claude", "agy"} {
 		path := paths[key]
 		dedicated := key == "binary" || key == "agents" || key == "snippet"

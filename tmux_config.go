@@ -9,6 +9,12 @@ import (
 	"strings"
 )
 
+// Keep in sync with focus_names in examples/tmux.conf.
+var focusHookNames = []string{
+	"client-attached", "client-detached", "client-focus-in", "client-focus-out", "client-session-changed",
+	"session-window-changed", "pane-focus-in", "pane-focus-out", "pane-mode-changed",
+}
+
 // list-keys changes its column widths when other bindings are added.
 // Ignore padding before the command but preserve its exact arguments.
 var bindingPrefix = regexp.MustCompile(`^bind-key[[:space:]]+-T[[:space:]]+prefix[[:space:]]+N[[:space:]]+`)
@@ -153,11 +159,29 @@ func unload(ctx context.Context) {
 	}
 	_, _ = tmux(ctx, "set-option", "-gu", "@tn_detach")
 	_, _ = tmux(ctx, "set-option", "-gu", "@tn_tab")
+	_, _ = tmux(ctx, "set-option", "-gu", "@tn_auto_read")
+	for _, name := range focusHookNames {
+		key, saved := name+"[73462]", "@tn_hook_"+name
+		if value := get("show-options", "-gqv", saved); value != "" && value == get("show-options", "-gqv", key) {
+			_, _ = tmux(ctx, "set-hook", "-gu", key)
+		}
+		_, _ = tmux(ctx, "set-option", "-gu", saved)
+	}
+	if get("show-options", "-gqv", "@tn_focus") == "off" && get("show-options", "-sv", "focus-events") == "on" {
+		_, _ = tmux(ctx, "set-option", "-s", "focus-events", "off")
+	}
+	_, _ = tmux(ctx, "set-option", "-gu", "@tn_focus")
+	for _, id := range strings.Fields(get("list-sessions", "-F", "#{session_id}")) {
+		_, _ = tmux(ctx, "set-option", "-u", "-t", id, "@tn_window")
+	}
 	cs, _ := clients(ctx)
 	for _, c := range cs {
 		clearTab(ctx, c.tty)
+		if viewerTTY.MatchString(c.tty) {
+			_, _ = tmux(ctx, "set-option", "-gu", "@tn_view_"+c.tty, ";", "set-option", "-gu", "@tn_popup_"+c.tty)
+		}
 	}
 	for _, id := range strings.Fields(get("list-panes", "-a", "-F", "#{pane_id}")) {
-		_, _ = tmux(ctx, "set-option", "-pu", "-t", id, paneOption)
+		_, _ = tmux(ctx, "set-option", "-pu", "-t", id, paneOption, ";", "set-option", "-pu", "-t", id, "@tn_read", ";", "set-option", "-pu", "-t", id, "@tn_stay")
 	}
 }

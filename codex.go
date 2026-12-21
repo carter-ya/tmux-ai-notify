@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Codex's managed daemon can inherit the first client's TMUX_PANE. The TUI,
@@ -43,6 +45,9 @@ func recordCodex(id, state string) error {
 		return err
 	}
 	defer os.Remove(file.Name())
+	if state == "done" {
+		state += ":" + strconv.FormatInt(time.Now().UnixNano(), 10)
+	}
 	_, err = file.WriteString(state)
 	closeErr := file.Close()
 	if err != nil {
@@ -55,13 +60,18 @@ func recordCodex(id, state string) error {
 }
 
 func eventForThread(prefix string) string {
+	state, _ := threadRecord(prefix)
+	return state
+}
+
+func threadRecord(prefix string) (string, string) {
 	dir, err := codexDir()
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	files, err := os.ReadDir(dir)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	// A shortened title must match exactly one recorded thread.
 	var id string
@@ -70,46 +80,55 @@ func eventForThread(prefix string) string {
 			continue
 		}
 		if id != "" {
-			return ""
+			return "", ""
 		}
 		id = f.Name()
 	}
 	if id == "" {
-		return ""
+		return "", ""
 	}
 	data, err := os.ReadFile(filepath.Join(dir, id))
-	if err != nil || !validState(string(data)) {
-		return ""
+	state, _, _ := strings.Cut(string(data), ":")
+	if err != nil || !validState(state) {
+		return "", ""
 	}
-	return string(data)
+	if state == "done" {
+		return state, digest([]byte(id + ":" + string(data)))
+	}
+	return state, ""
 }
 
 func codexState(title string) string {
+	state, _ := codexCompletion(title)
+	return state
+}
+
+func codexCompletion(title string) (string, string) {
 	status, thread, _ := strings.Cut(title, " | ")
-	event := ""
+	event, completion := "", ""
 	if m := titleID.FindStringSubmatch(thread); m != nil {
-		event = eventForThread(m[1])
+		event, completion = threadRecord(m[1])
 	}
 	switch strings.ToLower(strings.TrimSpace(status)) {
 	case "ready", "idle":
 		if event == "done" || event == "error" {
-			return event
+			return event, completion
 		}
-		return "idle"
+		return "idle", completion
 	case "thinking", "working", "running", "generating", "compacting", "reviewing":
 		if event == "wait" {
-			return "wait"
+			return "wait", completion
 		}
-		return "run"
+		return "run", completion
 	case "waiting", "waiting for input", "needs input", "approval", "needs approval", "waiting for approval":
-		return "wait"
+		return "wait", completion
 	case "done", "completed":
-		return "done"
+		return "done", completion
 	case "error", "failed":
-		return "error"
+		return "error", completion
 	}
 	if event != "" {
-		return event
+		return event, completion
 	}
-	return "unknown"
+	return "unknown", completion
 }

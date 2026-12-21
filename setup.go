@@ -24,6 +24,8 @@ import (
 var snippet string
 
 var agentNames = []string{"codex", "claude", "agy"}
+var installTabModes = []string{"auto", "dot", "color", "title", "emoji", "off"}
+var codexShellFiles = []string{"zshrc", "bashrc", "bash_profile", "bash_login", "profile"}
 
 func selectAgents(ctx context.Context, request string, installed []string, in io.Reader, out io.Writer) ([]string, error) {
 	var available []string
@@ -206,6 +208,10 @@ func configPaths(home string) map[string]string {
 	if xdg == "" {
 		xdg = filepath.Join(home, ".config")
 	}
+	zsh := os.Getenv("ZDOTDIR")
+	if zsh == "" {
+		zsh = home
+	}
 	rc := filepath.Join(home, ".tmux.conf")
 	alt := filepath.Join(xdg, "tmux", "tmux.conf")
 	if _, err := os.Stat(rc); os.IsNotExist(err) {
@@ -214,19 +220,51 @@ func configPaths(home string) map[string]string {
 		}
 	}
 	return map[string]string{
-		"tmux":    rc,
-		"tmuxAlt": alt,
-		"binary":  filepath.Join(home, ".local", "bin", "tmux-notify"),
-		"snippet": filepath.Join(shareDir(home), "tmux.conf"),
-		"agents":  filepath.Join(shareDir(home), "agents"),
-		"codex":   filepath.Join(codex, "hooks.json"),
-		"title":   filepath.Join(codex, "config.toml"),
-		"claude":  filepath.Join(claude, "settings.json"),
-		"agy":     filepath.Join(home, ".gemini", "config", "hooks.json"),
+		"tmux":         rc,
+		"tmuxAlt":      alt,
+		"binary":       filepath.Join(home, ".local", "bin", "tmux-notify"),
+		"snippet":      filepath.Join(shareDir(home), "tmux.conf"),
+		"agents":       filepath.Join(shareDir(home), "agents"),
+		"codex":        filepath.Join(codex, "hooks.json"),
+		"title":        filepath.Join(codex, "config.toml"),
+		"zshrc":        filepath.Join(zsh, ".zshrc"),
+		"bashrc":       filepath.Join(home, ".bashrc"),
+		"bash_profile": filepath.Join(home, ".bash_profile"),
+		"bash_login":   filepath.Join(home, ".bash_login"),
+		"profile":      filepath.Join(home, ".profile"),
+		"claude":       filepath.Join(claude, "settings.json"),
+		"agy":          filepath.Join(home, ".gemini", "config", "hooks.json"),
 	}
 }
 
+// tmux normally starts a login shell. Bash reads only the first available
+// profile, which may or may not source .bashrc. Do not shadow an existing one.
+func codexStartupFiles(ctx context.Context, paths map[string]string) []string {
+	shell := os.Getenv("SHELL")
+	if raw, err := tmux(ctx, "show-options", "-gv", "default-shell"); err == nil && len(raw) > 0 {
+		shell = strings.TrimSpace(string(raw))
+	}
+	switch filepath.Base(shell) {
+	case "zsh":
+		return []string{"zshrc"}
+	case "bash":
+		for _, key := range []string{"bash_profile", "bash_login", "profile"} {
+			if _, err := os.Lstat(paths[key]); !os.IsNotExist(err) || key == "profile" {
+				return []string{"bashrc", key}
+			}
+		}
+	}
+	return nil
+}
+
 func fileExists(path string) bool { _, err := os.Stat(path); return err == nil }
+
+// Verify the version we actually installed. A user may have removed just the
+// guard, making their edited block look like the previous version.
+func (r ownedFile) legacyBashBlock() bool {
+	applied, err := editBlock(r.Original, codexShellBlock, false)
+	return err == nil && digest(applied) == r.Digest
+}
 
 func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 	record, owned := m.Files[kind]
@@ -283,8 +321,32 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 		record.Existed = false
 	case "tmux":
 		c.next, err = editTmux(c.old, remove)
+	case "bashrc", "bash_profile", "bash_login", "profile":
+		block := codexBashProfileBlock
+		if kind == "bashrc" {
+			block = codexBashrcBlock
+		}
+		switch {
+		case remove && record.legacyBashBlock():
+			c.next, err = editBlock(c.old, codexShellBlock, true)
+		case !owned || remove:
+			c.next, err = editBlock(c.old, block, remove)
+		default:
+			// Migrate an intact legacy block without claiming later user edits.
+			c.next = c.old
+			if bytes.Contains(c.old, []byte(codexShellBlock)) {
+				c.next = bytes.Replace(c.old, []byte(codexShellBlock), []byte(block), 1)
+				var applied []byte
+				applied, err = editBlock(record.Original, block, false)
+				record.Digest = digest(applied)
+			}
+		}
+	case "zshrc":
+		c.next, err = editBlock(c.old, codexShellBlock, remove)
 	case "title":
-		c.next, err = editTitle(c.old, record.Original, remove)
+		// Only older installations own a global Codex title. New installs
+		// pass the override at launch and never read the user's config.toml.
+		c.next, err = editTitle(c.old, record.Original, true)
 	case "codex", "claude", "agy":
 		op := installHooks
 		if remove {
@@ -322,7 +384,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		flags.BoolVar(&upgrade, "upgrade", false, "仅升级已接入且仍可用的 Agent")
 		flags.StringVar(&request, "agents", "", "逗号分隔的 Agent 名称或 all，省略时在终端勾选")
 		flags.StringVar(&mouse, "mouse", "", "on 开启全局鼠标和状态栏点击（旧版默认绑定的注释无法恢复），keep 沿用 tmux 设置")
-		flags.StringVar(&mode, "tab", "", "auto、color、dot、title、off")
+		flags.StringVar(&mode, "tab", "", "auto、emoji、color、dot、title、off")
 	}
 	dry := flags.Bool("dry-run", false, "只检查和预览更改")
 	if err := flags.Parse(args[1:]); err != nil {
@@ -337,7 +399,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	if upgrade && request != "" {
 		return fmt.Errorf("--upgrade 和 --agents 不能同时使用")
 	}
-	if !slices.Contains([]string{"", "auto", "dot", "color", "title", "off"}, mode) {
+	if mode != "" && !slices.Contains(installTabModes, mode) {
 		return fmt.Errorf("未知 Tab 模式 %q", mode)
 	}
 	if mouse != "" && mouse != "on" && mouse != "keep" {
@@ -432,16 +494,28 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		kinds = append(kinds, a)
 		if !slices.Contains(m.Agents, a) {
 			m.Agents = append(m.Agents, a)
-			// Set the title only on first integration. Later changes, even
-			// deleting the setting entirely, belong to the user.
-			if a == "codex" {
+		}
+		if a == "codex" {
+			startup := codexStartupFiles(ctx, paths)
+			if len(startup) == 0 {
+				fmt.Fprintln(os.Stderr, "未检测到 Zsh 或 Bash。可在 tmux 中运行 codex -c 'tui.terminal_title=[\"status\",\"thread-id\"]'。")
+			}
+			// A new .bash_profile may still source a previously active
+			// .profile. Upgrade those managed blocks too.
+			for _, key := range codexShellFiles {
+				record, owned := m.Files[key]
+				if !owned && slices.Contains(startup, key) || owned && key != "zshrc" && record.legacyBashBlock() {
+					kinds = append(kinds, key)
+				}
+			}
+			if _, owned := m.Files["title"]; owned {
 				kinds = append(kinds, "title")
 			}
 		}
 	}
 	if remove {
 		kinds = nil
-		for _, k := range []string{"tmux", "title", "codex", "claude", "agy", "agents", "snippet", "binary"} {
+		for _, k := range append([]string{"tmux", "title", "codex", "claude", "agy", "agents", "snippet", "binary"}, codexShellFiles...) {
 			if _, ok := m.Files[k]; ok {
 				kinds = append(kinds, k)
 			}
@@ -449,12 +523,16 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	}
 	var changes []change
 	for _, kind := range kinds {
-		c, err := m.plan(kind, paths[kind], paths["binary"], remove)
+		// Release the legacy setting in the same transaction as the upgrade.
+		c, err := m.plan(kind, paths[kind], paths["binary"], remove || kind == "title")
 		if err != nil {
 			return err
 		}
 		c.kind = kind
 		changes = append(changes, c)
+		if kind == "title" {
+			delete(m.Files, kind)
+		}
 	}
 	if !remove {
 		m.Version = 2

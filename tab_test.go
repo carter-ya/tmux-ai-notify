@@ -77,8 +77,8 @@ printf '$1\t%%1\t0\tagy\tagy:run:agy\t4.0\tactive\t-\n'
 	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte(fake), 0700); err != nil {
 		t.Fatal(err)
 	}
-	s, all, err := tabSnapshots(context.Background(), "$1")
-	if err != nil || tabSummary([]machine{{data: all}}) != "!1 ⠋1" || len(s.Panes) != 1 || s.Panes[0].Window != "4.0" || s.Panes[0].State != "run" {
+	s, all, err := tabSnapshots(context.Background(), tabClient{session: "$1"})
+	if err != nil || tabSummary([]machine{{data: all}}, 0) != "!1 ⠋1" || len(s.Panes) != 1 || s.Panes[0].Window != "4.0" || s.Panes[0].State != "run" {
 		t.Fatal(s, all, err)
 	}
 }
@@ -88,10 +88,10 @@ func TestWatchTitle(t *testing.T) {
 	for _, state := range []string{"run", "wait", "error", "idle"} {
 		ms = append(ms, machine{name: state + "-box", data: Snapshot{Panes: []Pane{{State: state}}}})
 	}
-	if got := watchTitle(ms); got != "!1 ✗1 ⠋1 ○1 wait-box, error-box" {
+	if got := watchTitle(ms, 1); got != "!1 ✗1 ⠙1 ○1 wait-box, error-box" {
 		t.Fatal(got)
 	}
-	if got := watchTitle(ms[:1]); got != "⠋1" {
+	if got := watchTitle(ms[:1], 0); got != "⠋1" {
 		t.Fatal(got)
 	}
 }
@@ -108,12 +108,12 @@ func TestMixedTabCounts(t *testing.T) {
 	}
 	// The red indicator stays lit while lower-priority counts change.
 	all.Panes[5].State = "done"
-	data, next := tabUpdate(prev, c, all, "dev01", now.Add(time.Second))
+	data, next := tabUpdate(prev, c, all, "dev01", now.Add(250*time.Millisecond))
 	if data != "\x1b]0;!2 ✗1 ⠋2 ✓5 ○1 ?1 dev01\a" || next == prev {
 		t.Fatal(data, next)
 	}
-	if data, _ = tabUpdate(next, c, all, "dev01", now.Add(2*time.Second)); data != "" {
-		t.Fatal("repeated unchanged title", data)
+	if data, _ = tabUpdate(next, c, all, "dev01", now.Add(500*time.Millisecond)); data != "\x1b]0;!2 ✗1 ⠙2 ✓5 ○1 ?1 dev01\a" {
+		t.Fatal("expected next frame without repainting the dot", data)
 	}
 	data, _ = tabUpdate("21 title+dot attention 100", c, all, "dev01", now)
 	if !strings.HasPrefix(data, "\x1b]0;!2 ✗1 ⠋2") {
@@ -132,10 +132,10 @@ func TestWatchTitleCountsAcrossHosts(t *testing.T) {
 		{name: "two", data: Snapshot{Panes: []Pane{{ID: "%0", State: "wait"}}}},
 		{name: "down", problem: "timeout"},
 	}
-	if got := watchTitle(ms); got != "!2 OFFLINE 1 one, two" {
+	if got := watchTitle(ms, 0); got != "!2 OFFLINE 1 one, two" {
 		t.Fatal(got)
 	}
-	if got := watchTitle(nil); got != "AI 0" {
+	if got := watchTitle(nil, 0); got != "AI 0" {
 		t.Fatal(got)
 	}
 }

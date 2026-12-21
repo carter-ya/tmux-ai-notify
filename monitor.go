@@ -27,6 +27,12 @@ var stateMarks = map[string]struct {
 }
 var spinner = []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 
+const titleFrameInterval = 500 * time.Millisecond
+
+func statusFrame(now time.Time) int {
+	return int(now.UnixMilli() / titleFrameInterval.Milliseconds() % int64(len(spinner)))
+}
+
 func stateIcon(state string, frame int, color bool) string {
 	mark := stateMarks[state]
 	icon := mark.icon
@@ -122,7 +128,7 @@ func collect(ctx context.Context, index int, name string, titles *codexTitles) m
 }
 
 // Each host refreshes independently, so a slow SSH connection can't stall local updates.
-func monitor(ctx context.Context, names []string, interval time.Duration, titles *codexTitles, display func([]machine)) {
+func monitor(ctx context.Context, names []string, interval time.Duration, titles *codexTitles, animate, display func([]machine)) {
 	type update struct {
 		index  int
 		result machine
@@ -150,9 +156,23 @@ func monitor(ctx context.Context, names []string, interval time.Duration, titles
 			}
 		}()
 	}
-	for count := 1; ; count++ {
+	// Serialize title-only frames with table output. The per-host polling
+	// goroutines never wake for an animation frame.
+	var frames <-chan time.Time
+	if animate != nil {
+		ticker := time.NewTicker(titleFrameInterval)
+		defer ticker.Stop()
+		frames = ticker.C
+	}
+	count := 0
+	for {
 		select {
+		case <-frames:
+			if slices.ContainsFunc(machines, func(m machine) bool { return hasRun(m.data) }) {
+				animate(machines)
+			}
 		case r := <-results:
+			count++
 			machines[r.index] = r.result
 			if interval > 0 {
 				display(machines)

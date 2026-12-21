@@ -28,7 +28,7 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
 
 [安装页面](https://carter-ya.github.io/tmux-notify/) · [下载安装脚本](https://carter-ya.github.io/tmux-notify/install.sh) · [查看脚本源码](pages/install.sh)
 
-脚本会下载并校验最新稳定版。用 ↑/↓ 移动，空格勾选，Enter 确认。首次交互安装会检测 tmux 版本。若提示开启状态栏点击，按 **Y** 启用全局鼠标，按 **Enter** 保留原设置，按 **Esc** 取消整个安装。Agent 全选不影响鼠标选项。安装后在 tmux 中重启选中的工具。使用 Codex 时，输入 `/hooks` 核对并信任 tmux-notify 的命令。
+脚本会下载并校验最新稳定版。用 ↑/↓ 移动，空格勾选，Enter 确认。首次交互安装会检测 tmux 版本。若提示开启状态栏点击，按 **Y** 启用全局鼠标，按 **Enter** 保留原设置，按 **Esc** 取消整个安装。Agent 全选不影响鼠标选项。安装后在 tmux 中重启选中的工具。使用 Codex 时，**新开一个 tmux 窗格，直接输入 `codex`**，再用 `/hooks` 核对并信任 tmux-notify 的命令。
 
 程序装在 `~/.local/bin/tmux-notify`，在任意目录运行 `~/.local/bin/tmux-notify list` 即可查看状态。下载的临时文件会自动清理。**升级和卸载都可以在任意目录运行，无需源码或原安装包。**
 
@@ -126,7 +126,7 @@ sh tmux-notify-install.sh
 
 程序版本来自 `VERSION`，安装时写入 `install.json` 的 `AppVersion`。记录中的 `Version` 表示安装记录格式。没有 `AppVersion` 的旧版安装也可以直接升级，无需先卸载。
 
-升级后重启 Codex，打开 `/hooks` 查看并审核变更。新版为每个 Codex 事件设置独立的 `statusMessage`，例如 `tmux-notify · Session Start`。升级只替换与旧版格式一致的受管条目，保留手动设置的名称、超时时间及其他命令。
+升级 Codex 接入时，安装器会根据安装记录恢复旧版替换的全局标题，保留你后来修改或删除的标题设置。已运行的 Codex 需重启才能读取恢复后的配置。在 tmux 新窗格中输入 `codex`，打开 `/hooks` 查看并审核变更。新版为每个 Codex 事件设置独立的 `statusMessage`，例如 `tmux-notify · Session Start`。升级只替换与旧版格式一致的受管条目，保留手动设置的名称、超时时间及其他命令。
 
 ### 命令行选项
 
@@ -160,7 +160,7 @@ sh tmux-notify-install.sh
 
 新版只会清理自己创建且未被改动的 tmux 快捷键和断开钩子。旧版没有记录归属，卸载时会提示并保留无法确认的 `前缀键 + N` 和 `client-detached[73461]`。仅由旧版加载到内存的设置会在该 tmux 服务下次启动后消失，无需中断正在运行的会话。
 
-**安装记录异常时**，程序会在写入前停止。请先确认 HOME、CODEX_HOME、CLAUDE_CONFIG_DIR 和 XDG_CONFIG_HOME 与安装时一致。若还存在配置块或 hooks，但安装记录丢失，请从自己的备份恢复匹配的 `install.json`，不要通过反复安装来覆盖现场。新版会校验记录完整性、受管路径和备份，旧版记录需能通过原始配置重建校验。若程序文件被替换，请先将该文件移至其他位置，再从新版包运行卸载脚本。
+**安装记录异常时**，程序会在写入前停止。请先确认 HOME、ZDOTDIR、CODEX_HOME、CLAUDE_CONFIG_DIR 和 XDG_CONFIG_HOME 与安装时一致。若还存在配置块或 hooks，但安装记录丢失，请从自己的备份恢复匹配的 `install.json`，不要通过反复安装来覆盖现场。新版会校验记录完整性、受管路径和备份，旧版记录需能通过原始配置重建校验。若程序文件被替换，请先将该文件移至其他位置，再从新版包运行卸载脚本。
 
 ## 使用
 
@@ -170,9 +170,9 @@ sh tmux-notify-install.sh
 | --- | --- | --- |
 | `!` 橙色 | WAIT | 等待回答或授权 |
 | `✗` 红色 | ERROR | 执行失败 |
-| `⠋` 黄色 | RUN | 正在执行，弹窗中旋转显示 |
-| `✓` 绿色 | DONE | 本轮完成 |
-| `○` 浅灰 | IDLE | 空闲或中断 |
+| `⠋` 黄色 | RUN | 正在执行，状态栏、Tab 标题和弹窗中旋转显示 |
+| `✓` 绿色 | DONE | 本轮完成，尚未查看 |
+| `○` 浅灰 | IDLE | 已查看、空闲或中断 |
 | `?` 深灰 | UNKNOWN | 已检测到工具，暂时无法判断状态 |
 
 设置 `NO_COLOR=1` 可关闭颜色，终端中的状态符号和任务名仍会显示。手动执行 `status` 时保留纯文本。将 `list`、`watch` 输出重定向到文件或管道时，沿用原有纯文本列，不读取任务名索引，也不输出标题和项目目录。
@@ -186,7 +186,8 @@ sh tmux-notify-install.sh
 - **终端列表** 用 `list` 查看一次，`watch` 持续刷新。只看本机时隐藏 HOST，查询多台机器时显示 HOST。只有本机窗格显示任务名，窄终端会把任务名放在下一行。
 - **前缀键 + 大写 N** 打开本机列表，弹窗省略 HOST 列。按 ↑/↓ 选择，Enter 跳转到对应窗格，Esc、q 或 Ctrl+C 关闭。跳转只影响打开弹窗的客户端。升级时，安装器会把旧版创建且未被改动的 `watch` 快捷键更新为交互弹窗，保留用户自定义或加过注释的绑定。
 - **查看任务名** 时，终端列表和弹窗显示 tmux 窗口名和窗格标题，例如 `清算算法 · 修复订单状态`。如果 Codex 只显示状态和线程 ID，程序会从本机 `$CODEX_HOME/session_index.jsonl`（默认 `~/.codex/session_index.jsonl`）读取唯一匹配的最新会话名。索引不可用、超过 8 MiB 或 ID 有歧义时，用项目目录名补充。不会读取对话正文，也不会把标题或目录加入 SSH 快照。
-- **修改窗口名** 时，选中一行按 `r`，输入新名称，Backspace 删除末尾字符，Ctrl+U 清空，Enter 保存，Esc 取消。Delete、方向键和功能键不会写入名称。同一窗口的分屏共用窗口名，手动命名会关闭该窗口的自动重命名。要单独修改 Codex 会话名，可在对应的 Codex 中输入 `/rename 新名称`。
+- **标记已读** 在弹窗选中 `DONE` 行，按小写 `r` 将本轮结果标为已读。等待交互和失败的提醒会保留。
+- **修改窗口名** 时，选中一行按大写 `R`，输入新名称，Backspace 删除末尾字符，Ctrl+U 清空，Enter 保存，Esc 取消。Delete、方向键和功能键不会写入名称。同一窗口的分屏共用窗口名，手动命名会关闭该窗口的自动重命名。要单独修改 Codex 会话名，可在对应的 Codex 中输入 `/rename 新名称`。
 - **鼠标操作** 弹窗自己接收鼠标事件。要左键点击状态栏的 AI 摘要打开弹窗，还需开启 tmux 鼠标并绑定摘要。v0.2.5 起可运行 `~/.local/bin/tmux-notify install --upgrade --mouse on`，无需手改配置。非交互安装、追加 Agent 和普通升级不会询问鼠标设置。使用 `--mouse keep` 或卸载时，安装器会尝试恢复由它开启的全局开关，保留会话自己的设置。
 - **tmux 3.4–3.6** 需要兼容模式。选择开启后仅替换 `MouseDown1Status` 的默认命令，保留点击窗口名切换窗口的功能。旧版无法可靠读取和恢复默认命令上的注释。已有的 `set -g @tmux_notify_legacy_mouse on` 仍然有效。
 - **tmux 3.7 及以上** 使用专用的 `MouseDown1Control6`，如果已经启用鼠标且专用键可用，默认就能点击。自定义命令占用所需绑定时，插件保留原命令。可用前缀键 + 大写 N 打开面板。
@@ -194,9 +195,29 @@ sh tmux-notify-install.sh
 - 手动运行 `status`、`list` 或 `watch` 显示整个 tmux 服务的状态，在 tmux 外默认读取默认服务。用 `TMUX_NOTIFY_SOCKET=/path/to/socket` 指定其他服务。安装和卸载只刷新当前服务，其他已运行的服务需分别重新加载或下次启动时生效。
 - 默认配置入口是 `~/.tmux.conf`。若它不存在且已使用 XDG 的 `tmux/tmux.conf`，安装器沿用该文件。配置内容可见 [tmux.conf](examples/tmux.conf)。
 
+### 完成提醒与已读
+
+默认情况下，终端获得键盘焦点并连续查看已完成的窗格 **30 秒** 后，`✓ DONE` 在状态栏下次刷新时变为 `○ IDLE`。切换 Tab、会话、窗口或窗格，进入复制模式，或弹窗使窗格失去焦点，都会在恢复查看后重新计时。各客户端独立计时，任一客户端看满时长即可。下次任务完成会重新提醒。手动执行 `list`、`watch` 或 `snapshot` 不会把结果标为已读。
+
+程序按当前会话的 `status-interval` 判断刷新是否中断。刷新间隔较长时，确认已读也可能较晚。以下情况需要留意。
+
+- tmux 3.6 以前无法可靠报告弹窗遮挡。使用 `tmux attach -f active-pane` 时，tmux 报告的窗格也可能与客户端实际选中的窗格不同。这两种情况下仅支持在弹窗中按 `r` 手动标记已读。
+- 如果会话自己的钩子覆盖了插件的焦点或切换钩子，该会话会暂停自动已读，其他会话不受影响。恢复钩子后，切到其他终端 Tab 再切回来即可重新计时。
+- 打开本插件的弹窗会重置当前客户端的计时。多个客户端同时聚焦同一窗格时，如果其中一个打开第三方弹窗，tmux 可能仍报告窗格处于聚焦状态，该客户端的计时可能继续。需要完全避免这种误判时，可关闭自动已读。
+
+要调整时长，可在 tmux 配置的 `# >>> tmux-notify >>>` 之前加入以下设置。单位为秒，设为 `0` 仅保留手动已读。
+
+```tmux
+set -g @tmux_notify_done_timeout 30
+```
+
+自动已读依赖状态栏和终端焦点报告。启用时插件会打开 tmux 服务的 `focus-events`。将时长设为 `0` 并重新加载配置后，插件会移除仍由它管理的焦点钩子、清空计时记录，并像卸载时一样尝试恢复 `focus-events` 原值。已有的已读标记会保留。
+
+已连接的客户端可能需要先分离再重新连接。第一次连接后可切到别的 Tab 再切回来。未收到终端焦点事件时保留提醒，可按前缀键 + 大写 N，再按 `r`。如果其他客户端已经确认了更新的结果，旧面板中的 `r` 会跳过本次标记。如果 Codex 仅显示完成标题，未匹配到对应的 Stop 事件，程序会保留提醒，请检查 `/hooks`。
+
 ### Tab 状态
 
-默认标题同时显示所有非零状态的数量和短主机名，例如 `!2 ✗1 ⠋3 ✓4 ○1 ?1 dev01`。从左到右表示 2 个等待交互、1 个失败、3 个运行中、4 个完成、1 个空闲、1 个状态未知。没有 Agent 时只显示主机名。运行符号在标题里保持静止。
+默认标题同时显示所有非零状态的数量和短主机名，例如 `!2 ✗1 ⠋3 ✓4 ○1 ?1 dev01`。从左到右表示 2 个等待交互、1 个失败、3 个运行中、4 个完成、1 个空闲、1 个状态未知。没有 Agent 时只显示主机名。有任务运行时，Tab 标题里的运行符号每 500 毫秒转动一帧。tmux 状态栏仍约每 2 秒采集一次状态，帧间使用同一份数据。即使同时存在等待或失败的任务，运行符号也继续转动。最后一个运行任务结束后，下一次刷新会移除运行符号。
 
 标题汇总当前 tmux 服务的**全部会话**，包括没有客户端连接的会话。一个窗格链接到多个会话时只计一次。tmux 底部状态栏仍只统计当前会话。不同用户、不同 tmux socket 和 tmux 外的进程互不汇总。
 
@@ -213,17 +234,22 @@ sh tmux-notify-install.sh
 | 安装选项 | 效果 |
 | --- | --- |
 | `--tab auto` | 默认发送简短标题，识别出 iTerm2 时加原生圆点。SSH 不提供终端品牌时也会发送标题 |
+| `--tab emoji` | 标题自带彩色圆点，例如 `🔴 !2 ⠋3 ✓4 production`。后台转圈时仍可看见颜色，保留标签背景和字体颜色 |
 | `--tab dot` | iTerm2 原生圆点，保留标题文字 |
 | `--tab color` | iTerm2 整张 Tab 着色 |
 | `--tab title` | 仅显示带数量的标题，例如 `!2 ⠋3 dev01`，适合 Warp 或支持 OSC 0 的终端 |
 | `--tab off` | 不写入外层终端标题或颜色 |
 
-圆点或标签颜色只表示最高优先级。等待或失败显示红色，其次运行中显示黄色，有完成且无未知状态时显示绿色，其余情况清除颜色。标题由状态栏任务更新，即使颜色没变，任一计数变化也会在下次轮询发送，保持不变时约每 15 秒补发一次。通过当前客户端的终端设备写入，无需开启全局透传。断开或卸载时尽力清除提醒，无法还原此前手工设置的颜色或标题。
+圆点或标签颜色只表示最高优先级。等待或失败显示红色，其次运行中显示黄色，有完成且无未知状态时显示绿色，其余情况清除颜色。标题由状态栏任务更新，即使颜色没变，任一计数变化也会在下次轮询发送，没有运行任务且计数不变时约每 15 秒补发一次。通过当前客户端的终端设备写入，无需开启全局透传。断开或卸载时尽力清除提醒，无法还原此前手工设置的颜色或标题。
+
+**预览 Emoji 标题**
+
+在源码或安装包目录中，用本机 iTerm2 的新标签页运行 `./examples/iterm-tab-preview.sh emoji`，切到其他标签页观察后台输出。已使用支持此模式的版本时，可在 tmux 内执行 `tmux set -g @tn_tab emoji` 临时试用，执行 `tmux set -g @tn_tab auto` 恢复默认。要长期使用，可运行 `~/.local/bin/tmux-notify install --upgrade --tab emoji`。
 
 **看不到标题时**
 
 1. 在运行 Agent 的机器上执行 `~/.local/bin/tmux-notify --version`，确认版本不低于 0.2.4。使用 SSH 时，本地升级不会更新远端。可在远端运行 `curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade --tab auto`。
-2. 在该机器的 tmux 内执行 `tmux show -gv @tn_tab`，确认模式为 `auto` 或 `title`。检查当前会话状态栏是否启用并包含 AI 摘要。若 `set-titles`、其他插件或手动标签名覆盖了标题，请先排除这些设置的影响。
+2. 在该机器的 tmux 内执行 `tmux show -gv @tn_tab`，确认模式为 `auto`、`emoji` 或 `title`。检查当前会话状态栏是否启用并包含 AI 摘要。若 `set-titles`、其他插件或手动标签名覆盖了标题，请先排除这些设置的影响。
 3. [iTerm2 的 Profiles → General](https://iterm2.com/documentation-preferences-profiles-general.html) 中允许应用修改标题，并在 Title 中包含 Session Name。[Warp](https://docs.warp.dev/terminal/windows/tabs/) 若覆盖标题，请在本机 Warp 的 shell 中先执行 `export WARP_DISABLE_AUTO_TITLE=true`，再连接 SSH。
 4. 同一服务有多个客户端时，程序优先使用各客户端提供的终端类型，缺失时从会话环境推断，圆点可能无法识别。控制模式、嵌套 tmux 和不支持 OSC 0 的终端可能无法显示标题。
 
@@ -235,16 +261,17 @@ sh tmux-notify-install.sh
 
 [上游问题 #48500](https://github.com/openai/codex/issues/48500) 记录了共享 app-server 沿用第一个客户端 tmux 环境的情况。Codex hook 里的 TMUX_PANE 可能为空或指向其他窗格。本工具对 Codex 忽略该变量。
 
-首次接入 Codex 时，安装器会自动在 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`）中设置以下字段。该设置会替换 Codex 原有的标题格式，重启 TUI 生效。后续重新安装会保留用户对该字段的修改或删除。若标题不再提供状态和线程 ID，识别能力会受到影响。
+**在 tmux 内外都可以直接输入 `codex`。** 新安装不会修改 `$CODEX_HOME/config.toml`。安装器按 tmux 的 `default-shell` 选择启动文件，未连接到服务时使用 `$SHELL`。Zsh 使用 `${ZDOTDIR:-$HOME}/.zshrc`，Bash 使用 `~/.bashrc` 和登录时读取的 `~/.bash_profile`、`~/.bash_login`、`~/.profile` 三者中的首个现有文件，均不存在时使用 `~/.profile`。卸载会移除未改动的配置块。安装和卸载后请新开窗格，已有 shell 会保留启动时的别名。
 
-```toml
-[tui]
-terminal_title = ["status", "thread-id"]
+别名只在 tmux 的交互式 shell 中生效，通过 [Codex 单次配置覆盖](https://developers.openai.com/codex/config-advanced/#one-off-overrides-from-the-cli) 传入标题格式。Bash 登录时只在最外层登录配置的末尾设置别名，避免提前加载 `.bashrc` 时干扰后续的函数定义。已有的 `codex` 别名和函数会优先保留。使用自定义启动命令、其他 shell 或非交互脚本时，可在 tmux 中显式运行以下命令。
+
+```sh
+command codex -c 'tui.terminal_title=["status","thread-id"]'
 ```
 
 每个前台 Codex TUI 都独立更新自己的 pane_title，例如 `Thinking | 11111111-1111-7111-8111-11111...`。工具在本机读取标题，只在 ID 前缀唯一匹配时使用 Codex hook 的补充事件。ID 有歧义时仅使用可识别的标题状态。无法判断时显示 UNKNOWN。没有匹配窗格的桌面、后台和历史线程不会独立计数。
 
-可用 `tmux list-panes -a -F '#{pane_id} #{pane_current_command} #{pane_title}'` 在本机排查。当前要求前台命令名为 codex，且 tmux 允许应用更新窗格标题。标题来自 CLI 的界面，版本、语言、其他插件覆盖标题均可能影响识别。默认保留共享 daemon，无需更改它的启动配置。
+可用 `type codex` 检查当前 shell 的别名，用 `tmux list-panes -a -F '#{pane_id} #{pane_current_command} #{pane_title}'` 在本机排查。当前要求前台命令名为 codex，且 tmux 允许应用更新窗格标题。标题来自 CLI 的界面，版本、语言、其他插件覆盖标题均可能影响识别。
 
 ### 手动检查 hooks（可选）
 
@@ -271,10 +298,11 @@ WAIT 表示可能需要审批或回答问题，RUN 表示执行中，DONE 表示
 
 本机始终包含在内。每台机器独立刷新，默认间隔 3 秒，单次查询超时 5 秒。通过 SSH 非交互调用远端 `~/.local/bin/tmux-notify snapshot`，也支持远端 PATH 中的同名命令。如果远端快照缺少有效会话名或形如 `2.0` 的窗口与窗格编号，整台主机的结果会被排除。连接失败、程序缺失或返回数据有误时，汇总中显示 OFFLINE，列表单独说明。不会自动接受新主机密钥。频繁重连时可在 SSH 配置里启用连接复用。
 
-在 **tmux 外** 的独立终端 Tab 里加 `-title`，标题会汇总各状态数量，再列出等待或出错的机器，例如 `!2 ⠋3 ✓4 dev-box, build-box`。交互式 `watch` 不回显按键或粘贴内容，按 Ctrl+C 退出并恢复终端。
+在 **tmux 外** 的独立终端 Tab 里加 `-title`，标题会汇总各状态数量，再列出等待或出错的机器，例如 `!2 ⠋3 ✓4 dev-box, build-box`。标题每 500 毫秒更新运行符号，`-interval` 控制列表与 SSH 查询的刷新间隔。交互式 `watch` 不回显按键或粘贴内容，按 Ctrl+C 退出并恢复终端。
 
 ```sh
 ~/.local/bin/tmux-notify watch -title dev-box build-box
+~/.local/bin/tmux-notify watch -tab emoji dev-box build-box  # 标题开头加彩色圆点
 ~/.local/bin/tmux-notify watch -tab dot dev-box build-box   # 也支持 -tab color
 ```
 

@@ -15,8 +15,8 @@ func TestLocalReport(t *testing.T) {
 	ms := []machine{{
 		name: "my-host",
 		data: Snapshot{Panes: []Pane{
-			{"项目", "1.0", "%1", "codex", "done"},
-			{"api", "0.0", "%2", "claude", "wait"},
+			{Session: "项目", Window: "1.0", ID: "%1", Agent: "codex", State: "done"},
+			{Session: "api", Window: "0.0", ID: "%2", Agent: "claude", State: "wait"},
 		}},
 		titles: map[string]string{"%1": "项目甲 · 处理报表", "%2": "项目乙 · 测试登录"},
 	}}
@@ -88,7 +88,7 @@ echo '{"panes":[{"session":"shared","window":"2.0","pane":"%0","agent":"claude",
 		t.Fatal("redirected output queried local titles")
 	}
 	var ms []machine
-	monitor(ctx, []string{"local", "remote"}, 0, &codexTitles{}, func(result []machine) { ms = result })
+	monitor(ctx, []string{"local", "remote"}, 0, &codexTitles{}, nil, func(result []machine) { ms = result })
 	got := table(ms, reportStyle{terminal: true, width: 100})
 	if !strings.Contains(got, "HOST") || !strings.Contains(got, "remote") || !strings.Contains(got, "shared:2.0") ||
 		strings.Count(got, "窗口 · 修复登录??") != 1 || strings.Contains(got, "spoofed") || strings.ContainsAny(got, "\x1b\a") || strings.Contains(got, id) {

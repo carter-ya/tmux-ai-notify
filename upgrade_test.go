@@ -10,6 +10,95 @@ import (
 	"testing"
 )
 
+// Reproduce an older install without depending on today's install defaults.
+func legacyTitleInstall(t *testing.T, paths map[string]string) {
+	t.Helper()
+	var m manifest
+	if err := json.Unmarshal([]byte(get(t, paths["state"])), &m); err != nil {
+		t.Fatal(err)
+	}
+	// Legacy versions did not install a shell alias.
+	for _, key := range codexShellFiles {
+		if _, ok := m.Files[key]; ok {
+			c, err := m.plan(key, paths[key], paths["binary"], true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := commit([]change{c}); err != nil {
+				t.Fatal(err)
+			}
+			delete(m.Files, key)
+		}
+	}
+	c, err := readChange(paths["title"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied, err := editTitle(c.old, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !same(applied, c.old) {
+		m.Files["title"] = ownedFile{Path: c.path, Original: c.old, Existed: c.old != nil, Digest: digest(applied)}
+		put(t, c.path, string(applied))
+	}
+	m.Integrity = m.checksum()
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, paths["state"], string(raw))
+}
+
+func TestUpgradeReleasesCodexTitle(t *testing.T) {
+	const original = "[tui]\nterminal_title = ['model']\n"
+	const edited = "[tui]\nterminal_title = ['project']\n"
+	for _, tc := range []struct{ name, before, after string }{
+		{"absent", "", ""},
+		{"original", original, original},
+		{"user-edited", original, edited},
+		{"other-edits", original, original + "theme = 'custom'\n"},
+		{"user-deleted", original, "[tui]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, p := sandboxHome(t, "codex")
+			p["state"] = filepath.Join(shareDir(home), "install.json")
+			if tc.before != "" {
+				put(t, p["title"], tc.before)
+			}
+			mustSetup(t, "install", "--agents", "codex")
+			if fileExists(p["title"]) != (tc.before != "") || tc.before != "" && get(t, p["title"]) != tc.before {
+				t.Fatal("fresh install touched the global title")
+			}
+			legacyTitleInstall(t, p)
+			switch tc.name {
+			case "user-edited", "user-deleted":
+				put(t, p["title"], tc.after)
+			case "other-edits":
+				put(t, p["title"], get(t, p["title"])+"theme = 'custom'\n")
+			}
+			old, state := get(t, p["title"]), get(t, p["state"])
+			mustSetup(t, "install", "--upgrade", "--dry-run")
+			if get(t, p["title"]) != old || get(t, p["state"]) != state {
+				t.Fatal("preview performed migration")
+			}
+			mustSetup(t, "install", "--upgrade")
+			if fileExists(p["title"]) != (tc.after != "") || tc.after != "" && get(t, p["title"]) != tc.after {
+				t.Fatal("migration lost user settings")
+			}
+			if strings.Contains(get(t, p["state"]), `"title":`) {
+				t.Fatal("kept legacy title backup after migration")
+			}
+			put(t, p["title"], old)
+			mustSetup(t, "install", "--upgrade")
+			mustSetup(t, "uninstall")
+			if get(t, p["title"]) != old {
+				t.Fatal("reclaimed user settings after migration")
+			}
+		})
+	}
+}
+
 func TestHookDisplayNames(t *testing.T) {
 	for _, agent := range agentNames {
 		var out strings.Builder
