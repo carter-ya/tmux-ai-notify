@@ -9,7 +9,7 @@ for os in darwin linux; do
         name=tmux-notify-$os-$arch
         mkdir -p "$build/$name"
         CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags='-s -w' -o "$build/$name/tmux-notify" .
-        cp install.sh uninstall.sh README.md "$build/$name/"
+        cp install.sh uninstall.sh README.md VERSION "$build/$name/"
         if [ "$os" = darwin ]; then
             cp install.sh "$build/$name/安装.command"
             cp uninstall.sh "$build/$name/卸载.command"

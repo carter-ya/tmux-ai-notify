@@ -52,6 +52,20 @@ DONE      macbook           claude   %5     web:0.1
 
 确认后会保留 Codex 和原来的 Tab 模式，只新增 Claude Code，agy 的配置保持原样。没有新增 CLI 时，可以勾选已有接入进行更新。要缩小接入范围，先卸载再重新选择。
 
+### 查看版本和升级
+
+在**新版安装包的解压目录或新版源码目录**中执行以下命令。升级会使用当前目录的程序，保留已接入的 Agent 和 Tab 模式。未安装的新 Agent 不会自动接入，找不到 CLI 的已有接入会跳过配置更新。
+
+```sh
+./install.sh --upgrade --dry-run
+./install.sh --upgrade
+~/.local/bin/tmux-notify --version
+```
+
+程序版本来自 `VERSION`，安装时写入 `install.json` 的 `AppVersion`。记录中的 `Version` 表示安装记录格式。没有 `AppVersion` 的旧版安装也可以直接升级，无需先卸载。
+
+升级后重启 Codex，打开 `/hooks` 查看并审核变更。新版为每个 Codex 事件设置独立的 `statusMessage`，例如 `tmux-notify · Session Start`。升级只替换与旧版格式一致的受管条目，保留手动设置的名称、超时时间及其他命令。
+
 ### 命令行选项
 
 使用管道、终端窗口太小或 `TERM=dumb` 时，安装器改用文本提示，可输入 `1,2`、`codex,claude` 或 `all`，直接回车取消。

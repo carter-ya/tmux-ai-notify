@@ -88,11 +88,12 @@ type ownedFile struct {
 }
 
 type manifest struct {
-	Version   int
-	Tab       string
-	Agents    []string
-	Files     map[string]ownedFile
-	Integrity string `json:",omitempty"`
+	Version    int
+	AppVersion string `json:",omitempty"`
+	Tab        string
+	Agents     []string
+	Files      map[string]ownedFile
+	Integrity  string `json:",omitempty"`
 }
 
 type change struct {
@@ -279,7 +280,11 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 	case "title":
 		c.next, err = editTitle(c.old, record.Original, remove)
 	case "codex", "claude", "agy":
-		c.next, err = editHooks(c.old, record.Original, kind, exe, remove)
+		op := installHooks
+		if remove {
+			op = removeHooks
+		}
+		c.next, err = editHooks(c.old, record.Original, kind, exe, op)
 	default:
 		return c, fmt.Errorf("未知安装记录 %s", kind)
 	}
@@ -306,7 +311,9 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	remove := args[0] == "uninstall"
 	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	var request, mode string
+	var upgrade bool
 	if !remove {
+		flags.BoolVar(&upgrade, "upgrade", false, "仅升级已接入且仍可用的 Agent")
 		flags.StringVar(&request, "agents", "", "逗号分隔的 Agent 名称或 all，省略时在终端勾选")
 		flags.StringVar(&mode, "tab", "", "auto、color、dot、title、off")
 	}
@@ -319,6 +326,9 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("多余参数 %q", flags.Args())
+	}
+	if upgrade && request != "" {
+		return fmt.Errorf("--upgrade 和 --agents 不能同时使用")
 	}
 	if !slices.Contains([]string{"", "auto", "dot", "color", "title", "off"}, mode) {
 		return fmt.Errorf("未知 Tab 模式 %q", mode)
@@ -346,6 +356,16 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		if err := m.validate(paths); err != nil {
 			return fmt.Errorf("安装记录 %s 无效，请恢复原记录：%w", state.path, err)
 		}
+	}
+	previousVersion := m.AppVersion
+	if upgrade {
+		if state.old == nil {
+			if err := checkOrphans(paths); err != nil {
+				return err
+			}
+			return fmt.Errorf("尚未安装 tmux-notify，请先运行 install")
+		}
+		request = strings.Join(m.Agents, ",")
 	}
 	var selected []string
 	if !remove {
@@ -403,6 +423,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	}
 	if !remove {
 		m.Version = 2
+		m.AppVersion = appVersion
 		m.Integrity = m.checksum()
 		if err := m.validate(paths); err != nil {
 			return err
@@ -413,6 +434,12 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		}
 	}
 	changes = append(changes, state)
+	if !remove && state.old != nil && previousVersion != appVersion {
+		if previousVersion == "" {
+			previousVersion = "未标版本"
+		}
+		fmt.Printf("tmux-notify %s → %s\n", previousVersion, appVersion)
+	}
 	for _, c := range changes {
 		if !same(c.old, c.next) {
 			fmt.Println("  ", c.path)
@@ -444,7 +471,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		_ = os.Remove(shareDir(home))
 		fmt.Println("已卸载 tmux-notify。重新启动使用中的 Agent 后生效。")
 	} else {
-		fmt.Printf("已接入 %s，Tab 模式 %s。请重启本次选择的 Agent。\n", strings.Join(m.Agents, ", "), m.Tab)
+		fmt.Printf("tmux-notify %s 已接入 %s，Tab 模式 %s。请重启本次选择的 Agent。\n", appVersion, strings.Join(m.Agents, ", "), m.Tab)
 		fmt.Println("以后安装新的 CLI 后，运行 ~/.local/bin/tmux-notify install 即可追加接入。")
 		if slices.Contains(selected, "codex") {
 			fmt.Println("在 Codex 中打开 /hooks 审核并信任新增命令。")

@@ -47,9 +47,33 @@ func jsonObject(data []byte) (map[string]any, error) {
 	return obj, nil
 }
 
+type hookOperation int
+
+const (
+	installHooks hookOperation = iota
+	removeHooks
+	replayLegacyHooks
+)
+
+// Detect a user-edited Codex handler even when its title or timeout differs.
+// Such handlers must not be overwritten or registered a second time.
+func containsCommand(items []any, command string) bool {
+	for _, item := range items {
+		group, _ := item.(map[string]any)
+		handlers, _ := group["hooks"].([]any)
+		for _, h := range handlers {
+			handler, _ := h.(map[string]any)
+			if handler["command"] == command {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Remove only the entries that this install added. Keep sibling events,
 // unrelated handlers and any pre-existing identical entries.
-func editHooks(data, original []byte, agent, exe string, remove bool) ([]byte, error) {
+func editHooks(data, original []byte, agent, exe string, op hookOperation) ([]byte, error) {
 	obj, err := jsonObject(data)
 	if err != nil {
 		return nil, err
@@ -64,7 +88,7 @@ func editHooks(data, original []byte, agent, exe string, remove bool) ([]byte, e
 		if _, exists := obj[key]; exists {
 			return nil, fmt.Errorf("%s 应为对象", key)
 		}
-		if remove {
+		if op == removeHooks {
 			return data, nil
 		}
 		group = map[string]any{}
@@ -74,14 +98,37 @@ func editHooks(data, original []byte, agent, exe string, remove bool) ([]byte, e
 	changed := false
 	for name, handlers := range want {
 		item := handlers.([]any)[0]
+		if op == replayLegacyHooks {
+			item = hookEntry(agent, exe, "")
+		}
 		match := func(v any) bool { return reflect.DeepEqual(v, item) }
 		items, ok := group[name].([]any)
 		if _, exists := group[name]; exists && !ok {
 			return nil, fmt.Errorf("%s.%s 应为数组", key, name)
 		}
 		idx := slices.IndexFunc(items, match)
-		if remove {
-			previous, _ := old[name].([]any)
+		previous, _ := old[name].([]any)
+		if agent == "codex" && op != replayLegacyHooks {
+			legacy := hookEntry(agent, exe, "")
+			unnamed := func(v any) bool { return reflect.DeepEqual(v, legacy) }
+			// Both variants represent the same command. A pre-existing
+			// handler belongs to the user, regardless of its display name.
+			if slices.ContainsFunc(previous, unnamed) || slices.ContainsFunc(previous, match) {
+				continue
+			}
+			if oldIdx := slices.IndexFunc(items, unnamed); oldIdx >= 0 && idx < 0 {
+				if op == installHooks {
+					items[oldIdx] = item
+					changed = true
+					continue
+				}
+				idx = oldIdx
+			}
+			if op == installHooks && containsCommand(items, hookCommand(agent, exe)) {
+				continue
+			}
+		}
+		if op == removeHooks {
 			if idx < 0 || slices.ContainsFunc(previous, match) {
 				continue
 			}

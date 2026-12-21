@@ -146,7 +146,16 @@ func TestLegacyRecordChecksAndUpgrade(t *testing.T) {
 		if err := json.Unmarshal([]byte(get(t, p["state"])), &m); err != nil {
 			t.Fatal(err)
 		}
-		m.Version, m.Integrity = 1, ""
+		m.Version, m.Integrity, m.AppVersion = 1, "", ""
+		// The v1 installer generated Codex handlers without statusMessage.
+		rec := m.Files["codex"]
+		hooks, err := editHooks(rec.Original, nil, "codex", p["binary"], replayLegacyHooks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		put(t, p["codex"], string(hooks))
+		rec.Digest = digest(hooks)
+		m.Files["codex"] = rec
 		legacy, err := json.Marshal(m)
 		if err != nil {
 			t.Fatal(err)
@@ -215,7 +224,7 @@ func TestUninstallShadowedConfig(t *testing.T) {
 
 func TestOrphanedLinkedHooks(t *testing.T) {
 	home, p := sandboxHome(t, "claude", "codex")
-	hooks, err := editHooks(nil, nil, "claude", p["binary"], false)
+	hooks, err := editHooks(nil, nil, "claude", p["binary"], installHooks)
 	if err != nil {
 		t.Fatal(err)
 	}

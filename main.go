@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -13,9 +14,16 @@ import (
 	"time"
 )
 
+//go:embed VERSION
+var versionFile string
+
+var appVersion = strings.TrimSpace(versionFile)
+
 const usage = `tmux-notify — monitor foreground AI agents in tmux
 
   tmux-notify install [--agents codex,claude,agy] [--tab auto|dot|color|title|off]
+  tmux-notify install --upgrade [--dry-run]       Update existing integrations only
+  tmux-notify --version                         Show the program version
   tmux-notify uninstall
   tmux-notify list [ssh-host ...]                 Show a local or multi-host report
   tmux-notify watch [-title] [-tab dot|color] [-interval 3s] [ssh-host ...]
@@ -32,6 +40,9 @@ func run(ctx context.Context, args []string) error {
 		args = []string{"list"}
 	}
 	switch args[0] {
+	case "version", "--version", "-V", "-v":
+		fmt.Println("tmux-notify", appVersion)
+		return nil
 	case "help", "-h", "--help":
 		fmt.Println(usage)
 		return nil

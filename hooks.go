@@ -142,17 +142,33 @@ func hookConfig(agent string, out io.Writer) error {
 	return enc.Encode(map[string]any{key: group})
 }
 
-func hookGroup(agent, exe string) (string, map[string]any) {
-	command := "'" + strings.ReplaceAll(exe, "'", "'\\''") + "' hook " + agent
-	handler := map[string]any{"type": "command", "command": command, "timeout": json.Number("2")}
-	key := "hooks"
-	entry := map[string]any{"hooks": []any{handler}}
+var eventBoundary = regexp.MustCompile(`([a-z])([A-Z])`)
+
+func hookCommand(agent, exe string) string {
+	return "'" + strings.ReplaceAll(exe, "'", "'\\''") + "' hook " + agent
+}
+
+func hookEntry(agent, exe, event string) map[string]any {
+	handler := map[string]any{"type": "command", "command": hookCommand(agent, exe), "timeout": json.Number("2")}
 	if agent == "agy" {
-		key, entry = "tmux-notify", handler
+		return handler
+	}
+	// Codex uses statusMessage as the title in /hooks. An empty event
+	// reproduces the exact unnamed entry installed by older releases.
+	if agent == "codex" && event != "" {
+		handler["statusMessage"] = "tmux-notify · " + eventBoundary.ReplaceAllString(event, "$1 $2")
+	}
+	return map[string]any{"hooks": []any{handler}}
+}
+
+func hookGroup(agent, exe string) (string, map[string]any) {
+	key := "hooks"
+	if agent == "agy" {
+		key = "tmux-notify"
 	}
 	group := map[string]any{}
 	for _, event := range events[agent] {
-		group[event] = []any{entry}
+		group[event] = []any{hookEntry(agent, exe, event)}
 	}
 	return key, group
 }

@@ -47,7 +47,7 @@ func (m manifest) checksum() string {
 func (m manifest) validate(paths map[string]string) error {
 	switch m.Version {
 	case 1:
-		if m.Integrity != "" {
+		if m.Integrity != "" || m.AppVersion != "" {
 			return fmt.Errorf("安装记录版本不一致")
 		}
 	case 2:
@@ -100,7 +100,7 @@ func (m manifest) validate(paths map[string]string) error {
 			case "title":
 				applied, err = editTitle(rec.Original, nil, false)
 			default:
-				applied, err = editHooks(rec.Original, nil, key, paths["binary"], false)
+				applied, err = editHooks(rec.Original, nil, key, paths["binary"], replayLegacyHooks)
 			}
 			if err != nil || digest(applied) != rec.Digest || same(applied, rec.Original) {
 				return fmt.Errorf("旧记录中 %s 的备份无法验证", key)
