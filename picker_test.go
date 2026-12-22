@@ -13,6 +13,7 @@ import (
 )
 
 func TestPickerKeys(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	for _, tc := range []struct {
 		name, keys      string
 		installed, want []string

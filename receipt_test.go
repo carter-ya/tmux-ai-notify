@@ -8,6 +8,7 @@ import (
 )
 
 func TestStaleReadReceipt(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	ctx, call := configServer(t)
 	const row = "%0\t0\tagy\tagy:done:agy:14\t0.0\tdev\t-\t"
 	current := func() string { return call("show", "-pqv", "-t", "%0", "@tn_read") }

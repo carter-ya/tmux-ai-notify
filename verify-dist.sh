@@ -24,7 +24,7 @@ for os in darwin linux; do
             test -x "$dir/安装.command"
             test -x "$dir/卸载.command"
         fi
-        for f in VERSION README.md LICENSE SECURITY.md; do cmp "$f" "$dir/$f"; done
+        for f in VERSION README.md README.en.md LICENSE SECURITY.md; do cmp "$f" "$dir/$f"; done
         test -s "$dir/uniseg-LICENSE"
         go version -m "$dir/tmux-notify" > "$tmp/buildinfo"
         grep -q "GOOS=$os$" "$tmp/buildinfo"
@@ -35,7 +35,7 @@ done
 
 export HOME="$tmp/home" TMUX_NOTIFY_SOCKET="$tmp/absent" PATH="$tmp:$PATH"
 unset TMUX TMUX_PANE XDG_CACHE_HOME XDG_CONFIG_HOME CODEX_HOME CLAUDE_CONFIG_DIR ZDOTDIR
-export SHELL=/bin/bash
+export SHELL=/bin/bash TMUX_NOTIFY_LANG=zh
 mkdir "$HOME"
 for agent in codex agy; do
     printf '#!/bin/sh\nexit 1\n' > "$tmp/$agent"
@@ -95,7 +95,10 @@ if grep -F -e "$(printf '\033')" -e '📦' -e '✅' "$tmp/mouse.log" >/dev/null;
 fi
 grep -Fq '状态栏点击' "$tmp/mouse.log"
 grep -Fq 'manage_mouse=on' "$HOME/.local/share/tmux-notify/tmux.conf"
-sh pages/install.sh --upgrade --mouse keep
+TMUX_NOTIFY_LANG=en sh pages/install.sh --upgrade --mouse keep > "$tmp/en.log"
+grep -Fq 'Downloading and verifying tmux-notify' "$tmp/en.log"
+grep -Fq 'Codex CLI, Antigravity (agy)' "$tmp/en.log"
+grep -Fq 'Tab status' "$tmp/en.log"
 grep -Fq 'manage_mouse=keep' "$HOME/.local/share/tmux-notify/tmux.conf"
 sh pages/install.sh --uninstall --dry-run > "$tmp/preview.log"
 grep -Fq '删除 主程序' "$tmp/preview.log"

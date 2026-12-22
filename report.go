@@ -45,7 +45,11 @@ func clipTitle(s string, width int) string {
 func table(machines []machine, style reportStyle) string {
 	var b strings.Builder
 	var unknownCodex, unknownOther bool
-	fmt.Fprintf(&b, "%s\n\n", summary(machines))
+	prefix := "AI"
+	if style.terminal {
+		prefix = statusPrefix
+	}
+	fmt.Fprintf(&b, "%s\n\n", textSummary(prefix, machines))
 	stateWidth, hostWidth, paneWidth := 8, 16, 5
 	locationHeader := "SESSION:WINDOW.PANE"
 	locationWidth := 0
@@ -73,7 +77,7 @@ func table(machines []machine, style reportStyle) string {
 		return padCells(clean(name), hostWidth) + "  "
 	}
 	header := fmt.Sprintf("%-*s  %s%-7s  %-*s  ", stateWidth, "STATE", host("HOST"), "AGENT", paneWidth, "PANE")
-	const titleHeader = "窗口名 · 标题 / 项目"
+	titleHeader := tr("Window · Title / Project")
 	// Put the title on a continuation line when the last column won't fit.
 	titleWidth := style.width - uniseg.StringWidth(header) - locationWidth - 2
 	stacked := style.width > 0 && titleWidth < uniseg.StringWidth(titleHeader) ||
@@ -120,10 +124,13 @@ func table(machines []machine, style reportStyle) string {
 	}
 	for _, m := range machines {
 		problem := m.problem
+		if problem == "connecting" {
+			problem = tr("connecting")
+		}
 		if problem == "" && len(m.data.Panes) == 0 {
-			problem = "no agent panes"
+			problem = tr("no agent panes")
 			if style.terminal {
-				problem = "当前没有正在运行的 AI 工具"
+				problem = tr("No active AI agents")
 			}
 		}
 		if problem != "" {
@@ -131,13 +138,13 @@ func table(machines []machine, style reportStyle) string {
 		}
 	}
 	if unknownCodex || unknownOther {
-		b.WriteString("\n? 表示已检测到工具，但暂时无法判断状态（UNKNOWN）。\n")
-		b.WriteString("若工具在安装前就已运行，先重启对应窗格里的工具，无需重启 tmux。\n")
+		b.WriteString(tr("\n? means the agent was detected but its state is UNKNOWN.\n"))
+		b.WriteString(tr("If the agent was running before installation, restart it in its pane. You can leave tmux running.\n"))
 		if unknownCodex {
-			b.WriteString("Codex 请检查 /hooks 和窗格标题中的状态与线程 ID。\n")
+			b.WriteString(tr("For Codex, check /hooks and look for the state and thread ID in the pane title.\n"))
 		}
 		if unknownOther {
-			b.WriteString("Claude Code 或 Antigravity 请检查通知钩子是否已加载，再观察下一次操作。\n")
+			b.WriteString(tr("For Claude Code or Antigravity, check that the hooks are loaded and try another action.\n"))
 		}
 	}
 	return b.String()

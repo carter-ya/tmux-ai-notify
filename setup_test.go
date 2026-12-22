@@ -105,6 +105,7 @@ func (reply agentReply) Read(p []byte) (int, error) {
 }
 
 func TestInstallManifestChangedDuringSelection(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	for _, action := range []string{"uninstall", "update", "create"} {
 		t.Run(action, func(t *testing.T) {
 			home, paths := sandboxHome(t, "claude")
@@ -233,6 +234,7 @@ func TestTmuxBlockLineEndings(t *testing.T) {
 }
 
 func TestAmbiguousTmuxBlock(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	const start = "# >>> tmux-notify >>>\n"
 	const end = "# <<< tmux-notify <<<\n"
 	const source = "source-file -q ~/.local/share/tmux-notify/tmux.conf\n"
@@ -291,6 +293,7 @@ func TestTmuxSourceCommands(t *testing.T) {
 }
 
 func TestTmuxSourceOwnership(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	home, p := sandboxHome(t, "codex")
 	mustSetup(t, "install", "--agents", "codex")
 	p["state"] = filepath.Join(shareDir(home), "install.json")

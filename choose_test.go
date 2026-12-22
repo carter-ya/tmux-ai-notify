@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rivo/uniseg"
 )
 
 func TestPaneMenuSelection(t *testing.T) {
@@ -14,7 +16,7 @@ func TestPaneMenuSelection(t *testing.T) {
 		{ID: "%2", State: "wait", Agent: "agy"},
 		{ID: "%3", State: "run", Agent: "codex"},
 	}})
-	text := m.render(5)
+	text := m.render(80, 5)
 	if !strings.Contains(text, "项目甲 · 处理报表") || strings.Contains(text, "HOST") || m.selectKey("\r") != "%2" {
 		t.Fatal(text)
 	}
@@ -23,7 +25,7 @@ func TestPaneMenuSelection(t *testing.T) {
 		t.Fatal("wrong pane on down")
 	}
 	m.selectKey("\x1bOB")
-	m.render(5)
+	m.render(80, 5)
 	if m.selectKey("\x1b[<0;20;3M") != "%3" || m.selectKey("\x1b[<0;20;4M") != "%1" {
 		t.Fatal("mouse did not account for scrolling")
 	}
@@ -33,7 +35,7 @@ func TestPaneMenuSelection(t *testing.T) {
 		}
 	}
 	m.refresh(Snapshot{Panes: []Pane{{ID: "%1", State: "wait"}, {ID: "%2", State: "run"}}})
-	m.render(5)
+	m.render(80, 5)
 	if m.selectKey("\r") != "%1" {
 		t.Fatal("lost selected pane after reorder")
 	}
@@ -42,39 +44,41 @@ func TestPaneMenuSelection(t *testing.T) {
 		t.Fatal("wrong pane on up")
 	}
 	m.refresh(Snapshot{})
-	m.render(5)
+	m.render(80, 5)
 	if m.selectKey("\r") != "" {
 		t.Fatal("selected absent pane")
 	}
 }
 
 func TestPaneMenuReadShortcut(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	m := paneMenu{}
 	for _, state := range states {
 		m.rows = append(m.rows, Pane{ID: "%1", State: state})
 	}
-	text := m.render(8)
+	text := m.render(80, 8)
 	header, _, _ := strings.Cut(text, "\033[2;1H")
 	header = strings.TrimPrefix(header, "\033[H\033[2J")
 	if !strings.Contains(clipTitle(header, 32), "r 标记已读 (仅 DONE)  ? 帮助") || !strings.Contains(header, "R 改名") {
 		t.Fatal(header)
 	}
-	if !strings.Contains(text, "\033[8;1H1/6  %1  |  AI WAIT 1") {
+	if !strings.Contains(text, "\033[8;1H1/6  %1  |  ❯_ WAIT 1") {
 		t.Fatal(text)
 	}
 	m.editing = true
-	if strings.Contains(m.render(8), "r 标记已读") {
+	if strings.Contains(m.render(80, 8), "r 标记已读") {
 		t.Fatal("advertised a shortcut while typing a window name")
 	}
 }
 
 func TestPaneMenuHelp(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	m := paneMenu{rows: []Pane{{State: "run"}, {State: "done"}}, cursor: 1}
 	for _, back := range []string{"?", "\x1b"} {
 		if m.helpKey("r") || !m.helpKey("?") {
 			t.Fatal("unexpected list key handling")
 		}
-		text := m.render(20)
+		text := m.render(80, 20)
 		for _, hint := range []string{"返回列表", "标记已读", "修改窗口名", "Ctrl+U", "跳转到窗格"} {
 			if !strings.Contains(text, hint) {
 				t.Fatal(text)
@@ -88,15 +92,15 @@ func TestPaneMenuHelp(t *testing.T) {
 				t.Fatalf("key %q reached the list", key)
 			}
 		}
-		if text := m.render(4); !strings.Contains(text, "↑/↓ 滚动") || strings.Contains(text, "标记已读") {
+		if text := m.render(80, 4); !strings.Contains(text, "↑/↓ 滚动") || strings.Contains(text, "标记已读") {
 			t.Fatal(text)
 		}
-		if !m.helpKey(back) || m.help || m.cursor != 1 || !strings.Contains(m.render(8), "STATE") {
+		if !m.helpKey(back) || m.help || m.cursor != 1 || !strings.Contains(m.render(80, 8), "STATE") {
 			t.Fatal("did not return to the selected row")
 		}
 	}
 	m.refresh(Snapshot{})
-	if !strings.Contains(m.render(8), "? 帮助") || !m.helpKey("?") || !strings.Contains(m.render(8), "快捷键") {
+	if !strings.Contains(m.render(80, 8), "? 帮助") || !m.helpKey("?") || !strings.Contains(m.render(80, 8), "快捷键") {
 		t.Fatal("help unavailable on an empty list")
 	}
 }
@@ -119,6 +123,9 @@ const tmuxWithControlRanges = "#{>=:#{s/^next-//:version},3.7}"
 
 func TestPopupBindingLifecycle(t *testing.T) {
 	ctx, call := configServer(t)
+	if width := call("display-message", "-p", "#{w:#{l:"+statusPrefix+"}}"); width != "" && width != "2" {
+		t.Fatalf("tmux status prefix width: %s", width)
+	}
 	initial := call("list-keys", "-T", "root")
 	right := call("show-options", "-gv", "status-right")
 	call("set-option", "-g", "mouse", "on")
@@ -231,6 +238,38 @@ func TestCodexPaneTitles(t *testing.T) {
 	}
 }
 
+func TestPopupRenameWidth(t *testing.T) {
+	m := paneMenu{rows: []Pane{{ID: "%1", State: "idle"}}, editing: true}
+	for _, tc := range []struct {
+		lang  string
+		width int
+		input string
+		want  string
+	}{
+		{"en", 43, "billing-api", "New window name > billing-api▏"},
+		{"zh", 43, "核对订单", "新窗口名 > 核对订单▏"},
+		{"en", 43, strings.Repeat("a", 42), strings.Repeat("a", 42) + "▏"},
+		{"en", 43, strings.Repeat("x", 60) + "订单", "…" + strings.Repeat("x", 37) + "订单▏"},
+		{"zh", 43, strings.Repeat("核对订单", 40), "…" + strings.Repeat("核对订单", 5) + "▏"},
+		{"zh", 8, "项目订单e\u0301", "…订单e\u0301▏"},
+		{"en", 3, "ab单", "单▏"},
+		{"en", 1, "abc", "▏"},
+	} {
+		t.Setenv("TMUX_NOTIFY_LANG", tc.lang)
+		m.input = tc.input
+		header, line, ok := strings.Cut(m.render(tc.width, 8), "\033[8;1H")
+		if !ok || line != tc.want || uniseg.StringWidth(line) > tc.width || m.input != tc.input {
+			t.Fatalf("%s width %d: got %q, input %q", tc.lang, tc.width, line, m.input)
+		}
+		if tc.width == 43 && (!strings.Contains(header, "Enter") || !strings.Contains(header, "Esc")) {
+			t.Fatal(header)
+		}
+		if !strings.HasSuffix(m.render(tc.width, 3), tc.want) {
+			t.Fatal("lost rename input after shrinking popup height")
+		}
+	}
+}
+
 func TestPopupRename(t *testing.T) {
 	ctx, call := configServer(t)
 	call("new-window", "-d", "-n", "其他", "exec sleep 30")
@@ -247,6 +286,13 @@ func TestPopupRename(t *testing.T) {
 	m.editKey(ctx, "\x1b")
 	if m.editing || get() != "-订单q?#{pane_id}; Thinking" {
 		t.Fatal("cancel failed")
+	}
+	long := strings.Repeat("核对订单", 8)
+	m.editing, m.input = true, long
+	m.render(43, 8)
+	m.editKey(ctx, "\r")
+	if got := get(); got != long+" Thinking" {
+		t.Fatalf("saved a truncated name: %q", got)
 	}
 }
 
@@ -368,11 +414,11 @@ func TestStateIcons(t *testing.T) {
 		{State: "unknown"}, {State: "done"}, {State: "run"}, {State: "error"},
 		{State: "wait"}, {State: "idle"}, {State: "run"},
 	}}
-	if got := statusSummary(s, 0, false); got != "AI ! 1  ✗ 1  ⠋ 2  ✓ 1  ○ 1  ? 1" {
+	if got := statusSummary(s, 0, false); got != "❯_ ! 1  ✗ 1  ⠋ 2  ✓ 1  ○ 1  ? 1" {
 		t.Fatal(got)
 	}
 	styled := statusSummary(s, 1, true)
-	if !strings.Contains(styled, "⠙ 2") || strings.Count(styled, "#[push-default]") != 6 ||
+	if !strings.HasPrefix(styled, "❯_ ") || !strings.Contains(styled, "⠙ 2") || strings.Count(styled, "#[push-default]") != 6 ||
 		strings.Count(styled, "#[pop-default]") != 6 || strings.Contains(styled, "\033") {
 		t.Fatal(styled)
 	}
@@ -381,25 +427,25 @@ func TestStateIcons(t *testing.T) {
 	}
 	m := paneMenu{color: true}
 	m.refresh(s)
-	output := m.render(len(s.Panes) + 3)
+	output := m.render(80, len(s.Panes)+3)
 	for _, state := range states {
 		if !strings.Contains(output, stateIcon(state, 0, true)) {
 			t.Fatalf("missing mark for %s: %q", state, output)
 		}
 	}
 	m.color = false
-	m.render(6)
+	m.render(80, 6)
 	if got := m.animate(); got != "\033[5;3H⠙" {
 		t.Fatalf("only one RUN row should be visible: %q", got)
 	}
 	m.cursor = 4
-	m.render(6)
+	m.render(80, 6)
 	if got := m.animate(); got != "\033[3;3H⠹\033[4;3H⠹" {
 		t.Fatalf("wrong running rows after scrolling: %q", got)
 	}
 	m.refresh(Snapshot{})
 	for _, height := range []int{2, 6} {
-		m.render(height)
+		m.render(80, height)
 		if got := m.animate(); got != "" {
 			t.Fatal(got)
 		}

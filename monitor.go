@@ -72,14 +72,14 @@ type snapshotOutput struct {
 func (s *snapshotOutput) Write(p []byte) (int, error) {
 	if len(p) > maxSnapshotBytes-s.data.Len() {
 		s.tooLarge = true
-		return 0, fmt.Errorf("snapshot exceeds %d bytes", maxSnapshotBytes)
+		return 0, errorf("snapshot exceeds %d bytes", maxSnapshotBytes)
 	}
 	return s.data.Write(p)
 }
 
 func remote(ctx context.Context, host string) (Snapshot, error) {
 	if !destination.MatchString(host) {
-		return Snapshot{}, fmt.Errorf("invalid SSH host")
+		return Snapshot{}, errorf("invalid SSH host")
 	}
 	const command = `if [ -x "$HOME/.local/bin/tmux-notify" ]; then exec "$HOME/.local/bin/tmux-notify" snapshot; else exec tmux-notify snapshot; fi`
 	cmd := exec.CommandContext(ctx, "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "-o", "StrictHostKeyChecking=yes", "--", host, command)
@@ -88,25 +88,25 @@ func remote(ctx context.Context, host string) (Snapshot, error) {
 	cmd.Stdout = &output
 	err := cmd.Run()
 	if output.tooLarge {
-		return Snapshot{}, fmt.Errorf("snapshot exceeds %d bytes", maxSnapshotBytes)
+		return Snapshot{}, errorf("snapshot exceeds %d bytes", maxSnapshotBytes)
 	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return Snapshot{}, ctx.Err()
 		}
 		if exit, ok := err.(*exec.ExitError); ok && exit.ExitCode() == 127 {
-			return Snapshot{}, fmt.Errorf("remote command missing")
+			return Snapshot{}, errorf("remote command missing")
 		}
-		return Snapshot{}, fmt.Errorf("SSH or remote command failed")
+		return Snapshot{}, errorf("SSH or remote command failed")
 	}
 	var s Snapshot
 	if json.Unmarshal(output.data.Bytes(), &s) != nil || s.Panes == nil {
-		return Snapshot{}, fmt.Errorf("invalid snapshot")
+		return Snapshot{}, errorf("invalid snapshot")
 	}
 	for _, p := range s.Panes {
 		if strings.TrimSpace(p.Session) == "" || !windowPane.MatchString(p.Window) ||
 			!paneID.MatchString(p.ID) || events[p.Agent] == nil || !validState(p.State) {
-			return Snapshot{}, fmt.Errorf("invalid pane")
+			return Snapshot{}, errorf("invalid pane")
 		}
 	}
 	return s, nil
@@ -218,8 +218,17 @@ func clean(s string) string {
 	}, s)
 }
 
+// Match the terminal prompt on the project site. Keep the existing two-cell
+// footprint in the status line, without requiring a private-use icon font.
+const statusPrefix = "❯_"
+
+// Preserve the plain-text header for scripts and manual status calls.
 func summary(machines []machine) string {
-	return formatSummary(machines, func(state string, n int) string {
+	return textSummary("AI", machines)
+}
+
+func textSummary(prefix string, machines []machine) string {
+	return formatSummary(prefix, machines, func(state string, n int) string {
 		label := strings.ToUpper(state)
 		if state == "unknown" {
 			label = "?"
@@ -231,7 +240,7 @@ func summary(machines []machine) string {
 // Emit tmux styles only for the installed status job. Keep shell output,
 // window titles and machine-readable snapshots free of formatting.
 func statusSummary(s Snapshot, frame int, color bool) string {
-	return formatSummary([]machine{{data: s}}, func(state string, n int) string {
+	return formatSummary(statusPrefix, []machine{{data: s}}, func(state string, n int) string {
 		part := fmt.Sprintf("%s %d", stateIcon(state, frame, false), n)
 		if !color {
 			return part
@@ -240,12 +249,12 @@ func statusSummary(s Snapshot, frame int, color bool) string {
 	})
 }
 
-func formatSummary(machines []machine, part func(string, int) string) string {
+func formatSummary(prefix string, machines []machine, part func(string, int) string) string {
 	parts := summaryParts(machines, part)
 	if len(parts) == 0 {
-		return "AI 0"
+		return prefix + " 0"
 	}
-	return "AI " + strings.Join(parts, "  ")
+	return prefix + " " + strings.Join(parts, "  ")
 }
 
 func summaryParts(machines []machine, part func(string, int) string) []string {

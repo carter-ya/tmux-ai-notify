@@ -38,27 +38,27 @@ func selectAgents(ctx context.Context, request string, installed []string, in io
 	}
 	if request == "" {
 		if len(available) == 0 && (menu == nil || len(installed) == 0) {
-			fmt.Fprintln(out, "未检测到支持的 Agent，未修改配置。")
+			fmt.Fprintln(out, tr("No supported agents found. Configuration unchanged."))
 			return nil, nil
 		}
 		if fd, ok := pickerTerminal(in, out); ok {
 			selected, err := pickAgents(ctx, fd, out, available, installed, menu)
 			if err == nil && len(selected) == 0 && (menu == nil || !menu.confirmed) {
-				fmt.Fprintln(out, "已取消，未修改配置。")
+				fmt.Fprintln(out, tr("Canceled. Configuration unchanged."))
 			}
 			return selected, err
 		}
 		for i, name := range available {
 			fmt.Fprintf(out, "  %d. %s\n", i+1, agentLabels[name])
 		}
-		fmt.Fprint(out, "选择要接入的工具（输入编号或命令名，逗号分隔，all 全选，回车取消）> ")
+		fmt.Fprint(out, tr("Choose agents by number or command, separated by commas (all selects all, Enter cancels) > "))
 		line, err := bufio.NewReader(in).ReadString('\n')
 		if err != nil && err != io.EOF {
 			return nil, err
 		}
 		request = strings.TrimSpace(line)
 		if request == "" {
-			fmt.Fprintln(out, "已取消，未修改配置。脚本调用可使用 --agents codex,claude")
+			fmt.Fprintln(out, tr("Canceled. Configuration unchanged. For scripts, use --agents codex,claude"))
 			return nil, nil
 		}
 	}
@@ -71,10 +71,10 @@ func selectAgents(ctx context.Context, request string, installed []string, in io
 			name = available[n-1]
 		}
 		if !slices.Contains(agentNames, name) {
-			return nil, fmt.Errorf("未知 Agent %q，可选 codex、claude、agy", name)
+			return nil, errorf("unknown agent %q, choose codex, claude or agy", name)
 		}
 		if !slices.Contains(available, name) {
-			fmt.Fprintln(out, setupStream(out).paint("33", fmt.Sprintf("跳过 %s，PATH 中未找到该命令。", name)))
+			fmt.Fprintln(out, setupStream(out).paint("33", fmt.Sprintf(tr("Skipping %s because it is missing from PATH."), name)))
 			continue
 		}
 		if !slices.Contains(selected, name) {
@@ -121,7 +121,7 @@ func readChange(path string) (change, error) {
 		return c, err
 	}
 	if !fi.Mode().IsRegular() {
-		return c, fmt.Errorf("%s 不是普通文件，保留原状", path)
+		return c, errorf("%s is not a regular file and was left unchanged", path)
 	}
 	c.mode = fi.Mode().Perm()
 	c.old, err = os.ReadFile(path)
@@ -162,7 +162,7 @@ func (c change) checkUnchanged() error {
 		return err
 	}
 	if !same(curr.old, c.old) {
-		return fmt.Errorf("%s 已被其他进程修改，请重试", c.path)
+		return errorf("another process modified %s, please retry", c.path)
 	}
 	return nil
 }
@@ -184,7 +184,7 @@ func commit(changes []change) error {
 				a := applied[i]
 				now, checkErr := readChange(a.path)
 				if checkErr != nil || !same(now.old, a.next) {
-					err = errors.Join(err, fmt.Errorf("%s 在回滚前又有改动，保留最新内容", a.path))
+					err = errors.Join(err, errorf("%s changed again before rollback, keeping the latest contents", a.path))
 					continue
 				}
 				err = errors.Join(err, replace(a.path, a.old, a.mode))
@@ -281,12 +281,12 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 	record, owned := m.Files[kind]
 	if owned {
 		if !remove && path != record.Path {
-			return change{}, fmt.Errorf("%s 的配置路径已从 %s 变更为 %s，请先卸载再重新选择", kind, record.Path, path)
+			return change{}, errorf("the %s configuration path changed from %s to %s, uninstall before selecting it again", kind, record.Path, path)
 		}
 		path = record.Path
 	}
 	if !filepath.IsAbs(path) {
-		return change{}, fmt.Errorf("需要绝对路径 %s", path)
+		return change{}, errorf("expected an absolute path for %s", path)
 	}
 	c, err := readChange(path)
 	if err != nil {
@@ -304,7 +304,7 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 	switch kind {
 	case "binary", "snippet", "agents":
 		if remove {
-			return c, fmt.Errorf("%s 已被修改，保留原文件，请先移走它再卸载", path)
+			return c, errorf("%s was modified and left untouched, move it aside before uninstalling", path)
 		}
 		if kind == "binary" {
 			var src string
@@ -328,7 +328,7 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 			c.next = []byte(strings.Join(m.Agents, ",") + "\n")
 		}
 		if c.old != nil && !same(c.old, c.next) && (!owned || record.Digest != digest(c.old)) {
-			return c, fmt.Errorf("%s 不是本次安装管理的版本，保留原文件", path)
+			return c, errorf("%s differs from the managed version and was left unchanged", path)
 		}
 		// These are dedicated installation files, not shared configuration.
 		record.Original = nil
@@ -367,7 +367,7 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 		}
 		c.next, err = editHooks(c.old, record.Original, kind, exe, op)
 	default:
-		return c, fmt.Errorf("未知安装记录 %s", kind)
+		return c, errorf("unknown installation entry %s", kind)
 	}
 	if err != nil {
 		return c, fmt.Errorf("%s: %w", path, err)
@@ -390,17 +390,17 @@ func setup(ctx context.Context, args []string) error {
 
 func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	remove := args[0] == "uninstall"
-	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	flags := commandFlags(args[0])
 	var request, mode, mouse, desktop string
 	var upgrade bool
 	if !remove {
-		flags.BoolVar(&upgrade, "upgrade", false, "仅升级已接入且仍可用的 Agent")
-		flags.StringVar(&request, "agents", "", "逗号分隔的 Agent 名称或 all，省略时在终端勾选")
-		flags.StringVar(&mouse, "mouse", "", "on 开启全局鼠标和状态栏点击（旧版默认绑定的注释无法恢复），keep 沿用 tmux 设置")
-		flags.StringVar(&desktop, "desktop", "", "系统通知：off 关闭，on 显示项目，title 同时显示任务标题")
-		flags.StringVar(&mode, "tab", "", "auto、emoji、color、dot、title、off")
+		flags.BoolVar(&upgrade, "upgrade", false, tr("upgrade only installed agents still on PATH"))
+		flags.StringVar(&request, "agents", "", tr("comma-separated agent names or all, omit to select interactively"))
+		flags.StringVar(&mouse, "mouse", "", tr("on enables global mouse mode and status bar clicks (older tmux versions lose default binding notes), keep preserves tmux settings"))
+		flags.StringVar(&desktop, "desktop", "", tr("desktop notifications (off, on for project name, title to include task titles)"))
+		flags.StringVar(&mode, "tab", "", tr("auto, emoji, color, dot, title, off"))
 	}
-	dry := flags.Bool("dry-run", false, "只检查和预览更改")
+	dry := flags.Bool("dry-run", false, tr("preview changes without writing files"))
 	if err := flags.Parse(args[1:]); err != nil {
 		if err == flag.ErrHelp {
 			return nil
@@ -408,19 +408,19 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return fmt.Errorf("多余参数 %q", flags.Args())
+		return errorf("unexpected arguments %q", flags.Args())
 	}
 	if upgrade && request != "" {
-		return fmt.Errorf("--upgrade 和 --agents 不能同时使用")
+		return errorf("--upgrade and --agents cannot be used together")
 	}
 	if mode != "" && !slices.Contains(installTabModes, mode) {
-		return fmt.Errorf("未知 Tab 模式 %q", mode)
+		return errorf("unknown tab mode %q", mode)
 	}
 	if desktop != "" && desktop != "off" && desktop != "on" && desktop != "title" {
-		return fmt.Errorf("未知系统通知模式 %q，可选 on、title、off", desktop)
+		return errorf("unknown desktop mode %q, choose on, title or off", desktop)
 	}
 	if mouse != "" && mouse != "on" && mouse != "keep" {
-		return fmt.Errorf("未知鼠标模式 %q，请使用 --mouse on 或 --mouse keep", mouse)
+		return errorf("unknown mouse mode %q, use --mouse on or --mouse keep", mouse)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -435,7 +435,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	if state.old != nil {
 		m = manifest{}
 		if err := json.Unmarshal(state.old, &m); err != nil {
-			return fmt.Errorf("安装记录 %s 无效，请恢复原记录：%w", state.path, err)
+			return errorf("invalid installation record %s, restore the original record (%w)", state.path, err)
 		}
 		// A new ~/.tmux.conf can shadow the original XDG config. Uninstall
 		// may still clean that known path without touching the new file.
@@ -443,7 +443,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			paths["tmux"] = paths["tmuxAlt"]
 		}
 		if err := m.validate(paths); err != nil {
-			return fmt.Errorf("安装记录 %s 无效，请恢复原记录：%w", state.path, err)
+			return errorf("invalid installation record %s, restore the original record (%w)", state.path, err)
 		}
 	}
 	previousVersion := m.AppVersion
@@ -454,7 +454,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			if err := checkOrphans(paths); err != nil {
 				return err
 			}
-			return fmt.Errorf("尚未安装 tmux-notify，请去掉 --upgrade 后重新运行安装命令")
+			return errorf("tmux-notify is not installed, run the installer again without --upgrade")
 		}
 		request = strings.Join(m.Agents, ",")
 	}
@@ -475,7 +475,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			return err
 		}
 		if _, err := exec.LookPath("tmux"); err != nil {
-			return fmt.Errorf("请先安装 tmux，未修改配置")
+			return errorf("install tmux first, configuration unchanged")
 		}
 		if menu != nil && menu.confirmed {
 			m.Tab, m.Desktop, m.Mouse = menu.tab, menu.desktop, menu.mouse
@@ -499,7 +499,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			return err
 		}
 		if remove {
-			fmt.Println("未找到 tmux-notify 安装记录，无需卸载。")
+			fmt.Println(tr("No installation record found. Nothing to uninstall."))
 			return nil
 		}
 	}
@@ -515,7 +515,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		if a == "codex" {
 			startup := codexStartupFiles(ctx, paths)
 			if len(startup) == 0 {
-				fmt.Fprintln(os.Stderr, "未检测到 Zsh 或 Bash。可在 tmux 中运行 codex -c 'tui.terminal_title=[\"spinner\",\"status\",\"thread-id\"]'。")
+				fmt.Fprintln(os.Stderr, tr("Neither Zsh nor Bash was detected. In tmux, run codex -c 'tui.terminal_title=[\"spinner\",\"status\",\"thread-id\"]'."))
 			}
 			// A new .bash_profile may still source a previously active
 			// .profile. Upgrade those managed blocks too.
@@ -588,7 +588,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		if remove {
 			unload(live)
 		} else if _, err = tmux(live, "source-file", paths["snippet"]); err != nil {
-			fmt.Fprintln(os.Stderr, "配置已写入，当前 tmux 未能加载，请检查 tmux 版本。")
+			fmt.Fprintln(os.Stderr, tr("Configuration saved but tmux could not load it. Check your tmux version."))
 		} else if snapshot, err := local(live); err == nil {
 			printExistingPanes(os.Stdout, snapshot)
 		}
@@ -598,7 +598,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			cleanCache()
 		}
 		_ = os.Remove(shareDir(home))
-		fmt.Printf("tmux-notify 已卸载。若 %s 正在运行，请重启以停止通知。\n", agentList(m.Agents))
+		fmt.Printf(tr("Uninstalled tmux-notify. Restart any running instances of %s to stop notifications.\n"), agentList(m.Agents))
 	} else {
 		changed := slices.ContainsFunc(changes, func(c change) bool { return !same(c.old, c.next) })
 		out.installResult(m, selected, previousVersion, state.old != nil, changed, inspectMouse(ctx))
@@ -614,8 +614,8 @@ func printExistingPanes(out io.Writer, snapshot Snapshot) {
 		}
 	}
 	if unknown > 0 {
-		fmt.Fprintf(out, "当前 tmux 服务中检测到 %d 个 AI 窗格，其中 %d 个状态暂未识别。\n", len(snapshot.Panes), unknown)
-		fmt.Fprintln(out, "若状态栏显示 ?，可先重启一个对应窗格里的 AI 工具，无需重启 tmux。")
+		fmt.Fprintf(out, tr("AI panes on this tmux server: %d, unknown states: %d.\n"), len(snapshot.Panes), unknown)
+		fmt.Fprintln(out, tr("If the status bar shows ?, restart the agent in an affected pane. You can leave tmux running."))
 	}
 }
 

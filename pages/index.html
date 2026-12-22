@@ -3,132 +3,427 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>tmux-notify · 安装与下载</title>
-  <meta name="description" content="在 tmux 中跟踪 Codex、Claude Code 和 Antigravity 的会话状态。下载适用于 macOS 和 Linux 的安装脚本。">
-  <style>
-    :root{--ink:#152c2a;--muted:#4d6661;--green:#006b51;--border:#cddbd4;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-    *{box-sizing:border-box}
-    body{margin:0;background:#f5f8f3;color:var(--ink);font:16px/1.7 system-ui,sans-serif}
-    .wrap{width:min(1060px,90%);margin:auto}
-    header,nav,.brand,footer,.command,.bar,.links{display:flex;align-items:center}
-    header,footer,.command{justify-content:space-between}
-    header{height:84px;border-bottom:1px solid var(--border)}
-    .brand{gap:10px;font:700 18px var(--mono);letter-spacing:-.6px}
-    a{color:var(--green);font-size:14px;font-weight:550;text-decoration:none}
-    a:hover{text-decoration:underline;text-underline-offset:4px}
-    nav,.links{gap:26px}
-    .intro{display:grid;grid-template-columns:1fr 1.06fr;align-items:center;gap:6%;padding:76px 0}
-    h1{font-size:clamp(38px,4.1vw,52px);line-height:1.25;letter-spacing:-.04em;margin:0 0 20px}
-    h1 span{color:var(--green)}
-    p{color:var(--muted);margin:0}
-    .terminal{font:clamp(12px,1.22vw,15px)/1.8 var(--mono);color:#effaf4;background:#102b29;border-radius:14px;
-      box-shadow:0 18px 32px -14px #123e393d,0 2px 3px #0e272414;overflow:hidden}
-    .bar{padding:11px 20px;gap:6px;background:#1b3936}
-    .bar i{background:#ed8475;border-radius:50%;width:10px;height:10px}
-    .bar i+i{background:#eec266}.bar i:last-of-type{background:#62c494}
-    .bar small{margin:auto;padding-right:42px;color:#b4ccc3}
-    pre{margin:0;padding:22px 6%;font:inherit}
-    .wait{color:#ffcc72}.run{color:#8ad7ff}.done{color:#79e3af}
-    .dim{color:#a1bab4}
-    .status{background:#92ecc1;color:#0a352d;padding:2px 6%;font-weight:bold}
-    section{border-top:1px solid var(--border);padding:32px 0 40px}
-    h2{margin:0 0 8px;font-size:24px}
-    .command{margin:22px 0 18px;gap:16px;background:white;border:1px solid #bacdc2;border-radius:10px;padding:12px 12px 12px 22px}
-    code{font:15px/1.7 var(--mono);overflow-wrap:anywhere}
-    code:before{content:"$ ";color:var(--green);user-select:none;font-weight:700}
-    button{padding:12px 20px;background:var(--green);color:white;border:0;border-radius:7px;font:600 14px system-ui;cursor:pointer;white-space:nowrap}
-    button:hover{background:#004e3c}
-    .links{flex-wrap:wrap;gap:10px 24px}
-    .links a:first-child{display:flex;gap:7px;align-items:center}
-    details{margin-top:22px;border-top:1px solid var(--border);padding-top:18px}
-    summary{cursor:pointer;color:var(--green);font-weight:600}
-    details p{margin-top:12px}
-    details .command{margin:8px 0 16px}
-    footer{border-top:1px solid var(--border);padding:22px 0;color:var(--muted);font:13px var(--mono)}
-    @media(max-width:830px){
-      .wrap{max-width:580px}.intro{grid-template-columns:1fr;gap:30px;padding:34px 0}
-      .terminal{font-size:clamp(11px,2.88vw,15px)}
-      .command{flex-direction:column;align-items:stretch;padding:14px}
-      header{height:68px}nav{gap:14px}.brand{font-size:16px;gap:6px}
-      p{font-size:15px}code{font-size:14px}section{padding:24px 0}
-    }
-  </style>
+  <title>tmux-notify · 安装与使用指南</title>
+  <meta name="description" content="在 tmux 中跟踪 Codex、Claude Code 和 Antigravity 的会话状态。查看任务标题，跳转到窗格，设置通知并通过 SSH 汇总多台机器。">
+  <script>
+    const root = document.documentElement
+    const preferenceKey = 'tmux-notify.language'
+    let preferred
+    try { preferred = localStorage.getItem(preferenceKey) } catch {}
+    root.lang = preferred === 'zh-CN' || preferred === 'en' ? preferred
+      : /^zh(-|$)/i.test(navigator.language) ? 'zh-CN' : 'en'
+  </script>
+  <link rel="license" href="https://github.com/carter-ya/tmux-notify/blob/main/LICENSE">
+  <link rel="stylesheet" href="./style.css">
 </head>
-<body>
-<div class="wrap">
-  <header>
-    <div class="brand">
+<body id="top">
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top">
       <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#006b51"/><path d="m7 10 6 6-6 6m10 0h8" fill="none" stroke="white" stroke-width="2.6"/><circle cx="24" cy="8" r="3" fill="#a8f9bf"/></svg>
       tmux-notify
+    </a>
+    <nav>
+      <a href="#install"><span lang="zh-CN">快速安装</span><span lang="en">Install</span></a>
+      <a href="#guide"><span lang="zh-CN">使用指南</span><span lang="en">Guide</span></a>
+      <a href="#alerts"><span lang="zh-CN">通知设置</span><span lang="en">Alerts</span></a>
+      <a href="#ssh"><span lang="zh-CN">多机监控</span><span lang="en">SSH</span></a>
+      <a href="#manage"><span lang="zh-CN">升级卸载</span><span lang="en">Manage</span></a>
+    </nav>
+    <div class="tools">
+      <a href="https://github.com/carter-ya/tmux-notify">GitHub ↗</a>
+      <button id="language" type="button" hidden>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></svg>
+        <span></span>
+      </button>
     </div>
-    <nav><a href="https://github.com/carter-ya/tmux-notify#readme">使用文档</a><a href="https://github.com/carter-ya/tmux-notify">GitHub ↗</a></nav>
-  </header>
+  </div>
+</header>
+<div class="wrap">
   <main>
     <div class="intro">
       <div>
-        <h1>在 tmux 里看清<br><span>谁在等你确认</span></h1>
-        <p>把 Codex、Claude Code 和 Antigravity 的状态汇总到一处。通过 SSH 查看多台机器，优先处理等待中的会话。</p>
+        <h1 lang="zh-CN">在 tmux 里看清<br><span>谁在等你确认</span></h1>
+        <h1 lang="en">See which agents<br><span>need your input</span></h1>
+        <p lang="zh-CN">在状态栏跟踪 Codex、Claude Code 和 Antigravity。按前缀键再按大写 N，查看任务标题，直接跳到需要处理的窗格。</p>
+        <p lang="en">Track Codex, Claude Code and Antigravity in your status bar. Press your tmux prefix, then N to see task titles and jump to a pane.</p>
+        <div class="actions">
+          <a href="#install" class="primary"><span lang="zh-CN">快速安装</span><span lang="en">Install now</span> <span aria-hidden="true">↓</span></a>
+          <a href="#guide"><span lang="zh-CN">查看使用指南</span><span lang="en">Read the guide</span> →</a>
+        </div>
       </div>
-      <div class="terminal" aria-label="终端输出示例">
-        <div class="bar"><i></i><i></i><i></i><small>tmux-notify watch</small></div>
-<pre><span class="dim">STATE   HOST       AGENT    PANE</span>
-<span class="wait">WAIT</span>    dev-box    claude   %2
-<span class="run">RUN</span>     macbook    codex    %2
-<span class="run">RUN</span>     dev-box    agy      %7
-<span class="done">DONE</span>    macbook    claude   %5</pre>
-        <div class="status">AI WAIT 1&nbsp; RUN 2&nbsp; DONE 1</div>
+      <div class="terminal" role="img" aria-label="本机快捷面板示例">
+        <div class="bar"><i></i><i></i><i></i><span>🔴 !1 <em class="spin slow-spin">⠋</em>2 ✓1 ○1 dev01</span></div>
+        <div class="panel">
+          <div class="hints"><span lang="zh-CN">r 标记已读 (仅 DONE)　 ? 帮助　 ↑/↓ 选择　 Enter 跳转　 R 改名　 Esc 关闭</span><span lang="en">r read (DONE only)　 ? help　 ↑/↓ select　 Enter jump　 R rename　 Esc close</span></div>
+          <div class="panel-row panel-head">
+            <span>STATE</span><span>AGENT</span><span>SESSION:WIN.PANE</span>
+            <span><span lang="zh-CN">窗口名 · 标题 / 项目</span><span lang="en">Window · Title / Project</span></span>
+          </div>
+          <div class="panel-row selected">
+            <b class="wait">! WAIT</b><span>codex</span><span>work:1.0</span>
+            <span><span lang="zh-CN">订单 · 校验支付接口</span><span lang="en">Orders · Test payments</span></span>
+          </div>
+          <div class="panel-row">
+            <b class="run"><em class="spin">⠋</em> RUN</b><span>claude</span><span>work:2.0</span>
+            <span><span lang="zh-CN">前端 · 修复登录页</span><span lang="en">Web · Fix sign-in page</span></span>
+          </div>
+          <div class="panel-row">
+            <b class="run"><em class="spin">⠋</em> RUN</b><span>agy</span><span>work:3.1</span>
+            <span><span lang="zh-CN">测试 · 补充回归用例</span><span lang="en">Tests · Add test cases</span></span>
+          </div>
+          <div class="panel-row">
+            <b class="done">✓ DONE</b><span>codex</span><span>work:4.0</span>
+            <span><span lang="zh-CN">文档 · 更新安装说明</span><span lang="en">Docs · Update setup</span></span>
+          </div>
+          <div class="panel-row">
+            <b class="idle">○ IDLE</b><span>claude</span><span>work:5.0</span>
+            <span><span lang="zh-CN">数据 · 核对月报</span><span lang="en">Data · Review totals</span></span>
+          </div>
+          <div class="counts">1/5 %2 | ❯_ WAIT 1 RUN 2 DONE 1 IDLE 1</div>
+        </div>
+        <div class="status">
+          <span>[work] 1:orders*<span class="wide"> 2:web</span></span>
+          <span>❯_ <b class="wait">! 1</b> <b class="run"><em class="spin slow-spin">⠋</em> 2</b> <b class="done">✓ 1</b> <b class="idle">○ 1</b></span>
+        </div>
       </div>
     </div>
-    <section>
-      <h2>快速安装</h2>
-      <p>支持 macOS 和 Linux 的 arm64、amd64。请先安装 tmux 和要接入的 CLI，无需 Go 或 sudo。</p>
+
+    <section id="install">
+      <h2>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v5h18v-5"/></svg>
+        <span lang="zh-CN">快速安装</span><span lang="en">Quick install</span>
+      </h2>
+      <p lang="zh-CN">支持 macOS 和 Linux 的 arm64、amd64。先装好 tmux 和要接入的 CLI，建议使用 tmux 3.3 或更新版本。无需 Go 或 sudo。</p>
+      <p lang="en">Available for macOS and Linux on arm64 and amd64. Install tmux (3.3+ recommended) and your agent CLIs first. No Go or sudo required.</p>
       <div class="command">
         <code id="command">curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh</code>
-        <button hidden type="button" aria-live="polite">复制命令</button>
+        <button hidden type="button" aria-live="polite" data-en="Copy command">复制命令</button>
       </div>
-      <p>用 <strong>↑/↓</strong> 移动，<strong>空格</strong> 勾选工具、系统通知和标签页状态，<strong>Enter</strong> 保存。按 Esc 可取消。任务标题默认隐藏。</p>
-      <p>已经安装？再次运行上面的命令，就能修改提醒方式或追加工具。原来的选择会保留。</p>
+      <div class="install-example">
+        <ol class="steps">
+          <li>
+            <h3><span lang="zh-CN">选择工具和提醒</span><span lang="en">Choose your agents</span></h3>
+            <p><span lang="zh-CN">用 <kbd>↑</kbd> <kbd>↓</kbd> 移动，按 <kbd>空格</kbd> 勾选。按 <kbd>Enter</kbd> 保存，按 <kbd>Esc</kbd> 取消。</span><span lang="en">Move with <kbd>↑</kbd> <kbd>↓</kbd> and select with <kbd>Space</kbd>. Press <kbd>Enter</kbd> to save or <kbd>Esc</kbd> to cancel.</span></p>
+          </li>
+          <li>
+            <h3><span lang="zh-CN">重启选中的工具</span><span lang="en">Restart selected agents</span></h3>
+            <p><span lang="zh-CN">在 tmux 新窗格中启动 <code>codex</code>，输入 <code>/hooks</code>，核对并信任 tmux-notify 的命令。</span><span lang="en">For Codex, run <code>codex</code> in a new tmux pane. Use <code>/hooks</code> to review and trust the tmux-notify commands.</span></p>
+          </li>
+          <li>
+            <h3><span lang="zh-CN">打开快捷面板</span><span lang="en">Open the panel</span></h3>
+            <p><span lang="zh-CN">按 tmux 前缀键（默认 <kbd>Ctrl</kbd> + <kbd>b</kbd>），松开后按大写 <kbd>N</kbd>，就能看到本机任务。</span><span lang="en">Press your tmux prefix (default <kbd>Ctrl</kbd> + <kbd>b</kbd>), release it, then press uppercase <kbd>N</kbd> to see local tasks.</span></p>
+          </li>
+        </ol>
+        <figure class="terminal installer">
+          <figcaption class="bar"><i></i><i></i><i></i><span>tmux-notify install</span></figcaption>
+          <div class="menu-demo">
+            <strong>tmux-notify　<span lang="zh-CN">选择安装内容</span><span lang="en">Setup</span></strong>
+            <div class="dim"><span lang="zh-CN">已包含 tmux 状态栏和快捷面板（前缀键 + N）</span><span lang="en">Includes tmux status and the panel (prefix + N)</span></div>
+            <div class="menu-heading"><span lang="zh-CN">接入工具　 A 全选 / 清空</span><span lang="en">Agents　 A select all / clear</span></div>
+            <div>[x] Codex CLI</div>
+            <div>[x] Claude Code</div>
+            <div>[ ] Antigravity (agy)</div>
+            <div class="menu-heading"><span lang="zh-CN">提醒与操作</span><span lang="en">Alerts and controls</span></div>
+            <div>[x] <span lang="zh-CN">系统通知</span><span lang="en">Notifications</span></div>
+            <div>[ ]　<span lang="zh-CN">通知中显示任务标题</span><span lang="en">Include task titles</span></div>
+            <div class="menu-selection">[x] <span lang="zh-CN">标签页状态 · 彩色圆点和数量</span><span lang="en">Tabs · Dots and counts</span></div>
+            <div>[ ] <span lang="zh-CN">点击状态栏打开面板</span><span lang="en">Click status for panel</span></div>
+            <div class="menu-heading"><span lang="zh-CN">示例</span><span lang="en">Example</span>　🔴 !1 ⠋2 ✓1 ○1 dev01</div>
+            <div class="dim"><span lang="zh-CN">←/→ 切换样式</span><span lang="en">←/→ change style</span></div>
+            <div class="keys"><span lang="zh-CN">↑/↓ 移动　空格勾选　Enter 安装　Esc 取消</span><span lang="en">↑/↓ move　Space toggle　Enter install　Esc cancel</span></div>
+          </div>
+        </figure>
+      </div>
+      <p class="note"><span lang="zh-CN">示例勾选了 Codex、Claude Code 和系统通知。首次安装默认只开启标签页状态，列表仅显示本机检测到的工具。</span><span lang="en">This example selects Codex, Claude Code and notifications. On first install, only tab indicators are enabled by default. The menu lists the agents detected on your machine.</span></p>
+      <p class="locale"><span lang="zh-CN">安装器跟随终端语言。要指定中文，把命令末尾的 <code>| sh</code> 改为 <code>| TMUX_NOTIFY_LANG=zh sh</code>。</span><span lang="en">The installer follows your terminal language. To use English, replace <code>| sh</code> with <code>| TMUX_NOTIFY_LANG=en sh</code>.</span></p>
       <div class="links">
-        <a href="./install.sh" download="tmux-notify-install.sh"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg>下载 install.sh</a>
-        <a href="https://github.com/carter-ya/tmux-notify/blob/main/pages/install.sh">查看脚本源码</a>
-        <a href="https://github.com/carter-ya/tmux-notify/releases/latest">下载稳定版</a>
+        <a href="./install.sh" download="tmux-notify-install.sh"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg><span lang="zh-CN">下载 install.sh</span><span lang="en">Download install.sh</span></a>
+        <a href="https://github.com/carter-ya/tmux-notify/blob/main/pages/install.sh"><span lang="zh-CN">查看脚本源码</span><span lang="en">View script source</span></a>
+        <a href="https://github.com/carter-ya/tmux-notify/releases/latest"><span lang="zh-CN">下载稳定版</span><span lang="en">Latest release</span></a>
       </div>
-      <details>
-        <summary>已安装？查看升级和卸载命令</summary>
-        <p>在任意目录运行即可，无需源码或原安装包。加上 <strong>--dry-run</strong> 可以先预览文件变更。</p>
-        <p><strong>升级到最新稳定版</strong></p>
-        <div class="command">
-          <code>curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade</code>
-          <button hidden type="button" aria-live="polite">复制升级命令</button>
-        </div>
-        <p>普通升级会保留之前的选择。想更改设置，可直接运行 <code>~/.local/bin/tmux-notify install</code>。</p>
-        <p><strong>卸载 tmux-notify</strong></p>
-        <div class="command">
-          <code>curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall</code>
-          <button hidden type="button" aria-live="polite">复制卸载命令</button>
-        </div>
-      </details>
     </section>
-    <footer><span>tmux-notify · MIT</span><a href="https://github.com/carter-ya/tmux-notify/blob/main/SECURITY.md">安全说明</a></footer>
+
+    <section id="guide">
+      <h2>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
+        <span lang="zh-CN">使用指南</span><span lang="en">Using tmux-notify</span>
+      </h2>
+      <p lang="zh-CN">状态栏汇总当前会话。快捷面板列出本机 tmux 服务中的所有 AI 窗格，等待输入和出错的任务排在前面。每行显示工具、窗格位置和窗口名，找不到任务标题时会尝试显示项目名。</p>
+      <p lang="en">The status bar counts tasks in the current session. The panel lists all agent panes on this tmux server, with input requests and errors first. Look for the agent, pane location, window name and task title. The project name can fill in for a missing title.</p>
+      <div class="columns">
+        <div>
+          <h3><span lang="zh-CN">看懂状态图标</span><span lang="en">Read the status icons</span></h3>
+          <dl>
+            <div><dt><b class="wait">! WAIT</b></dt><dd><span lang="zh-CN">等待回答或授权</span><span lang="en">Needs an answer or permission</span></dd></div>
+            <div><dt><b class="error">✗ ERROR</b></dt><dd><span lang="zh-CN">执行失败</span><span lang="en">Task failed</span></dd></div>
+            <div><dt><b class="run">⠋ RUN</b></dt><dd><span lang="zh-CN">运行中，图标会旋转</span><span lang="en">Running with a spinner</span></dd></div>
+            <div><dt><b class="done">✓ DONE</b></dt><dd><span lang="zh-CN">本轮已完成，尚未查看</span><span lang="en">Finished and unread</span></dd></div>
+            <div><dt><b class="idle">○ IDLE</b></dt><dd><span lang="zh-CN">已读、空闲或已中断</span><span lang="en">Read, idle or interrupted</span></dd></div>
+            <div><dt><b class="unknown">? UNKNOWN</b></dt><dd><span lang="zh-CN">检测到工具，状态暂时未知</span><span lang="en">Agent detected, state unknown</span></dd></div>
+          </dl>
+        </div>
+        <div>
+          <h3><span lang="zh-CN">操作快捷面板</span><span lang="en">Navigate the panel</span></h3>
+          <dl>
+            <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd><span lang="zh-CN">选择上一项或下一项，也可用滚轮</span><span lang="en">Move the selection or use the wheel</span></dd></div>
+            <div><dt><kbd>Enter</kbd></dt><dd><span lang="zh-CN">跳转到窗格，也可直接点击</span><span lang="en">Jump to a pane or click its row</span></dd></div>
+            <div><dt><kbd>r</kbd></dt><dd><span lang="zh-CN">将选中的 DONE 标记为已读</span><span lang="en">Mark a DONE result as read</span></dd></div>
+            <div><dt><kbd>R</kbd></dt><dd><span lang="zh-CN">修改 tmux 窗口名，回车保存</span><span lang="en">Rename the window, then press Enter</span></dd></div>
+            <div><dt><kbd>?</kbd></dt><dd><span lang="zh-CN">查看全部快捷键</span><span lang="en">Show all shortcuts</span></dd></div>
+            <div><dt><kbd>Esc</kbd></dt><dd><span lang="zh-CN">返回列表或关闭面板</span><span lang="en">Return to the list or close the panel</span></dd></div>
+          </dl>
+        </div>
+      </div>
+      <p class="note"><span lang="zh-CN">没有正在运行的任务？在终端运行 <code>~/.local/bin/tmux-notify demo</code> 预览示例。看到 <code>?</code> 时，先重启对应工具并检查 <code>/hooks</code>。</span><span lang="en">No active tasks? Run <code>~/.local/bin/tmux-notify demo</code> for a sample report. If you see <code>?</code>, restart the affected agent and check <code>/hooks</code>.</span></p>
+    </section>
+
+    <section id="alerts">
+      <h2>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a7 7 0 1 1 14 0c0 4 2 5 2 7H3c0-2 2-3 2-7zm5 10a2.5 2.5 0 0 0 4 0"/></svg>
+        <span lang="zh-CN">通知与标签页</span><span lang="en">Notifications and tabs</span>
+      </h2>
+      <p><span lang="zh-CN">再次打开安装菜单即可修改提醒方式或追加工具，已接入的工具会保留。</span><span lang="en">Reopen the installer to change alerts or add agents. Existing integrations stay in place.</span></p>
+      <div class="command">
+        <code>~/.local/bin/tmux-notify install</code>
+        <button hidden type="button" aria-live="polite" data-en="Copy settings command">复制设置命令</button>
+      </div>
+      <div id="tabs">
+        <h3><span lang="zh-CN">iTerm2 和 Warp 标签栏预览</span><span lang="en">Preview the iTerm2 and Warp tab bars</span></h3>
+        <p><span lang="zh-CN">在安装菜单选中「标签页状态」，按 <kbd>←</kbd> <kbd>→</kbd> 切换样式。</span><span lang="en">Select “Tabs” in the installer and press <kbd>←</kbd> <kbd>→</kbd> to change styles.</span>
+          <span id="picker-hint" hidden><span lang="zh-CN">点击下方状态，看看后台标签页如何变化。</span><span lang="en">Choose a state below to see how the background tabs change.</span></span>
+        </p>
+        <fieldset class="state-picker" hidden>
+          <legend><span lang="zh-CN">预览状态</span><span lang="en">Preview state</span></legend>
+          <label><input type="radio" name="signal" value="wait" checked><span><b class="wait">!</b> <span lang="zh-CN">等待输入</span><span lang="en">Waiting</span></span></label>
+          <label><input type="radio" name="signal" value="run"><span><b class="run">⠋</b> <span lang="zh-CN">运行中</span><span lang="en">Running</span></span></label>
+          <label><input type="radio" name="signal" value="done"><span><b class="done">✓</b> <span lang="zh-CN">已完成</span><span lang="en">Done</span></span></label>
+          <label><input type="radio" name="signal" value="idle"><span><b class="idle">○</b> <span lang="zh-CN">空闲</span><span lang="en">Idle</span></span></label>
+        </fieldset>
+        <div class="tab-previews" data-state="wait">
+          <figure>
+            <figcaption>iTerm2 <code>--tab auto</code></figcaption>
+            <div class="tab-window iterm">
+              <div class="tab-strip"><span class="front">zsh</span><span class="background"><i class="native-dot"></i><span class="tab-title">!1 <em class="spin slow-spin">⠋</em>2 ✓1 ○1 dev01</span></span><span aria-hidden="true">＋</span></div>
+              <div class="shell-line">local <b>❯</b> <i></i></div>
+            </div>
+            <p><span lang="zh-CN">自动模式在 iTerm2 中使用原生圆点。空闲时圆点消失，标题保留计数。</span><span lang="en">Auto mode uses iTerm2’s native dot. When idle, the dot clears and the counts remain.</span></p>
+          </figure>
+          <figure>
+            <figcaption>Warp <code>--tab emoji</code></figcaption>
+            <div class="tab-window warp">
+              <div class="tab-strip"><span class="front">~/work</span><span class="background"><span class="tab-emoji">🔴</span><span class="tab-title">!1 <em class="spin slow-spin">⠋</em>2 ✓1 ○1 dev01</span></span><span aria-hidden="true">＋</span></div>
+              <div class="shell-line">~/work <b>❯</b> <i></i></div>
+            </div>
+            <p><span lang="zh-CN">默认样式把彩色圆点写进标题，两个终端都能用。只剩空闲任务时，圆点变白。</span><span lang="en">The default style puts the emoji in the title and works in both terminals. The dot turns white when all tasks are idle.</span></p>
+          </figure>
+        </div>
+      </div>
+      <div class="columns">
+        <div>
+          <h3><span lang="zh-CN">系统通知</span><span lang="en">Desktop notifications</span></h3>
+          <p><span lang="zh-CN">勾选「系统通知」，允许 iTerm2 或 Warp 发送通知。任务等待输入、出错或完成时会收到提醒。任务标题默认隐藏，打开后可能出现在锁屏上。</span><span lang="en">Select “Notifications” and allow iTerm2 or Warp to send alerts for input requests, errors and completions. Task titles are hidden by default. Enabling them may expose titles on your lock screen.</span></p>
+        </div>
+        <figure class="alert-demo">
+          <figcaption><span lang="zh-CN">已开启「通知中显示任务标题」的示例</span><span lang="en">Example with “Include task titles” enabled</span></figcaption>
+          <div>
+            <b>🟠 Codex · <span lang="zh-CN">等待你确认或输入</span><span lang="en">Waiting for confirmation or input</span></b>
+            <p><span lang="zh-CN">订单服务 · 校验支付接口</span><span lang="en">Orders · Test payments</span></p>
+            <p>🖥 dev01 › work:1.0</p>
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <section id="ssh">
+      <h2>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="13" rx="2"/><path d="M12 16v5m-5 0h10"/></svg>
+        <span lang="zh-CN">通过 SSH 监控多台机器</span><span lang="en">Monitor hosts over SSH</span>
+      </h2>
+      <p><span lang="zh-CN">在每台机器上安装 tmux-notify，确认 SSH 可免交互登录。将下面的主机别名换成自己的，在本机运行。</span><span lang="en">Install tmux-notify on each machine and confirm that non-interactive SSH works. Replace the host aliases below and run the command locally.</span></p>
+      <div class="command">
+        <code>~/.local/bin/tmux-notify watch dev-box build-box</code>
+        <button hidden type="button" aria-live="polite" data-en="Copy watch command">复制监控命令</button>
+      </div>
+      <figure class="terminal dashboard">
+        <figcaption class="bar"><i></i><i></i><i></i><span>tmux-notify watch dev-box build-box</span></figcaption>
+        <div class="report">
+          <div class="totals">❯_ WAIT 1　RUN 2　DONE 1　IDLE 1</div>
+          <table>
+            <thead><tr><th>STATE</th><th>HOST</th><th>AGENT</th><th>PANE</th><th>SESSION:WIN.PANE</th><th><span lang="zh-CN">窗口名 · 标题 / 项目</span><span lang="en">Window · Title / Project</span></th></tr></thead>
+            <tbody>
+              <tr><td class="wait">! WAIT</td><td>dev-box</td><td>claude</td><td>%2</td><td>infra:2.0</td><td></td></tr>
+              <tr><td class="run"><em class="spin">⠋</em> RUN</td><td>macbook</td><td>codex</td><td>%2</td><td>api:1.0</td><td><span lang="zh-CN">接口 · 校验订单状态</span><span lang="en">API · Check order status</span></td></tr>
+              <tr><td class="run"><em class="spin">⠋</em> RUN</td><td>dev-box</td><td>agy</td><td>%7</td><td>agent:0.0</td><td></td></tr>
+              <tr><td class="done">✓ DONE</td><td>macbook</td><td>claude</td><td>%5</td><td>web:0.1</td><td><span lang="zh-CN">前端 · 登录页</span><span lang="en">Web · Login page</span></td></tr>
+              <tr><td class="idle">○ IDLE</td><td>build-box</td><td>codex</td><td>%4</td><td>ci:3.0</td><td></td></tr>
+            </tbody>
+          </table>
+          <div class="dim">14:32:06　<span lang="zh-CN">每 3s 刷新　Ctrl+C 退出</span><span lang="en">refresh 3s　Ctrl+C to exit</span></div>
+        </div>
+      </figure>
+      <p><span lang="zh-CN">示例中，<code>dev-box</code> 上的 <code>infra:2.0</code> 正在等你确认。它和本机 <code>macbook</code> 上的 <code>%2</code> 是两个不同的窗格。</span><span lang="en">Here, <code>infra:2.0</code> on <code>dev-box</code> needs input. It shares the pane ID <code>%2</code> with a different pane on the local <code>macbook</code>.</span></p>
+      <p class="note"><span lang="zh-CN">列表始终包含本机。远端只显示主机、工具、状态和窗格位置，任务标题和项目目录留在本机。按 <kbd>Ctrl</kbd> + <kbd>C</kbd> 退出。只查看一次可把 <code>watch</code> 换成 <code>list</code>。</span><span lang="en">Local panes are always included. Remote rows show host, agent, state and pane location. Task titles and directories stay local. Press <kbd>Ctrl</kbd> + <kbd>C</kbd> to exit, or replace <code>watch</code> with <code>list</code> for a single report.</span></p>
+    </section>
+
+    <section id="manage">
+      <h2>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+        <span lang="zh-CN">升级与卸载</span><span lang="en">Upgrade or uninstall</span>
+      </h2>
+      <p><span lang="zh-CN">在任意目录运行即可，无需源码或原安装包。加上 <code>--dry-run</code> 可以先预览文件变更。</span><span lang="en">Run these commands from any directory without the original files. Add <code>--dry-run</code> to preview file changes.</span></p>
+      <h3><span lang="zh-CN">升级到最新稳定版，保留现有设置</span><span lang="en">Upgrade to the latest release and keep your settings</span></h3>
+      <div class="command">
+        <code>curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade</code>
+        <button hidden type="button" aria-live="polite" data-en="Copy upgrade command">复制升级命令</button>
+      </div>
+      <h3><span lang="zh-CN">卸载 tmux-notify</span><span lang="en">Uninstall tmux-notify</span></h3>
+      <div class="command">
+        <code>curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall</code>
+        <button hidden type="button" aria-live="polite" data-en="Copy uninstall command">复制卸载命令</button>
+      </div>
+      <p><span lang="zh-CN">卸载前请保留本机的 <code>~/.local/share/tmux-notify/install.json</code>。卸载完成后，重启正在运行的工具以停止通知。</span><span lang="en">Keep <code>~/.local/share/tmux-notify/install.json</code> until removal finishes. Restart running agents afterward to stop notifications.</span></p>
+    </section>
   </main>
+  <footer>
+    <span>tmux-notify · <a href="https://github.com/carter-ya/tmux-notify/blob/main/LICENSE">MIT + NO CLAUDE (MITNC-1.0)</a></span>
+    <div class="links">
+      <a lang="zh-CN" href="https://github.com/carter-ya/tmux-notify#readme">完整文档 ↗</a>
+      <a lang="en" href="https://github.com/carter-ya/tmux-notify/blob/main/README.en.md">Full guide ↗</a>
+      <a lang="zh-CN" href="https://github.com/carter-ya/tmux-notify/blob/main/SECURITY.md">安全说明</a>
+      <a lang="en" href="https://github.com/carter-ya/tmux-notify/blob/main/SECURITY.md#security">Security</a>
+      <a href="#top"><span lang="zh-CN">返回顶部</span><span lang="en">Back to top</span> ↑</a>
+    </div>
+  </footer>
 </div>
 <script>
-  for (const row of document.querySelectorAll('.command')) {
-    const button = row.querySelector('button')
-    const command = row.querySelector('code')
-    const label = button.textContent
-    button.hidden = false
+  const toggle = document.getElementById('language')
+  const description = document.querySelector('meta[name="description"]')
+  const demo = document.querySelector('.terminal')
+  const zhTitle = document.title
+  const zhDescription = description.content
+  const copyButtons = document.querySelectorAll('.command button')
+  function renderLanguage() {
+    const en = root.lang === 'en'
+    document.title = en ? 'tmux-notify · Install and usage guide' : zhTitle
+    description.content = en ? 'Track Codex, Claude Code and Antigravity in tmux. See task titles, jump to panes, configure alerts and monitor multiple hosts over SSH.' : zhDescription
+    demo.setAttribute('aria-label', en ? 'Local pane picker on dev01. One task needs input, two are running, one is complete and one is idle.' : 'dev01 本机快捷面板。1 个任务等待输入，2 个运行中，1 个已完成，1 个空闲。')
+    toggle.querySelector('span').textContent = en ? '简体中文' : 'English'
+    toggle.setAttribute('aria-label', en ? 'Switch to Simplified Chinese' : '切换到英文')
+    for (const button of copyButtons) {
+      button.textContent = en ? button.dataset.en : button.dataset.zh
+    }
+  }
+
+  toggle.onclick = () => {
+    const current = document.querySelector('nav [aria-current]')
+    root.lang = root.lang === 'en' ? 'zh-CN' : 'en'
+    try { localStorage.setItem(preferenceKey, root.lang) } catch {}
+    renderLanguage()
+    if (current) document.querySelector(current.hash).scrollIntoView()
+  }
+  for (const button of copyButtons) {
+    const command = button.parentElement.querySelector('code')
+    button.dataset.zh = button.textContent
+    let reset
     button.onclick = async () => {
       try {
         await navigator.clipboard.writeText(command.textContent)
-        button.textContent = '已复制'
+        button.textContent = root.lang === 'en' ? 'Copied' : '已复制'
       } catch {
         window.getSelection().selectAllChildren(command)
-        button.textContent = '请手动复制'
+        button.textContent = root.lang === 'en' ? 'Copy manually' : '请手动复制'
       }
-      setTimeout(() => { button.textContent = label }, 2500)
+      clearTimeout(reset)
+      reset = setTimeout(() => {
+        button.textContent = root.lang === 'en' ? button.dataset.en : button.dataset.zh
+      }, 2500)
     }
   }
+  renderLanguage()
+  toggle.hidden = false
+  for (const button of copyButtons) button.hidden = false
+
+  // Show the same five tasks in both tab styles. iTerm2 clears its native
+  // dot when idle, whereas emoji titles show a white dot.
+  const preview = document.querySelector('.tab-previews')
+  const picker = document.querySelector('.state-picker')
+  const signals = {
+    wait: ['🔴', '!1 ', '2 ✓1 ○1'],
+    run:  ['🟡', '', '3 ✓1 ○1'],
+    done: ['🟢', '✓4 ○1'],
+    idle: ['⚪', '○5']
+  }
+  function showTabs() {
+    const state = picker.querySelector(':checked').value
+    const [emoji, first, running] = signals[state]
+    preview.dataset.state = state
+    preview.querySelector('.tab-emoji').textContent = emoji
+    for (const title of preview.querySelectorAll('.tab-title')) {
+      title.textContent = first
+      if (running) {
+        const spinner = document.createElement('em')
+        spinner.className = 'spin slow-spin'
+        spinner.textContent = '⠋'
+        title.append(spinner, running)
+      }
+      title.append(' dev01')
+    }
+  }
+  picker.addEventListener('change', showTabs)
+  showTabs()
+  picker.hidden = false
+  document.getElementById('picker-hint').hidden = false
+
+  // The panel spins faster than the terminal title and tmux status line.
+  const frames = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const fast = document.querySelectorAll('.panel .spin, .dashboard .spin')
+  const slow = document.getElementsByClassName('slow-spin')
+  const timers = []
+  function animate() {
+    timers.forEach(id => clearInterval(id))
+    timers.length = 0
+    if (reduced.matches || document.hidden) return
+    function spin(nodes, ms) {
+      let frame = 0
+      timers.push(setInterval(() => {
+        frame = (frame + 1) % frames.length
+        for (const node of nodes) node.textContent = frames[frame]
+      }, ms))
+    }
+    spin(fast, 120)
+    spin(slow, 500)
+  }
+  reduced.addEventListener('change', animate)
+  document.addEventListener('visibilitychange', animate)
+  animate()
+
+  const navigation = [...document.querySelectorAll('nav a')]
+  const sections = navigation.map(link => document.querySelector(link.hash))
+  const header = document.querySelector('header')
+  function highlightSection() {
+    const edge = header.offsetHeight + 4
+    const atEnd = Math.ceil(scrollY + innerHeight) >= root.scrollHeight
+    let active = -1
+    sections.forEach((section, i) => {
+      if (section.getBoundingClientRect().top <= edge) active = i
+    })
+    // Tall windows can fit two destinations at the same scroll offset.
+    if (atEnd) {
+      const target = sections.findIndex(section => '#' + section.id === location.hash && section.getBoundingClientRect().top >= edge - 5)
+      active = target >= 0 ? target : sections.length - 1
+    }
+    navigation.forEach((link, i) => {
+      if (i === active) link.setAttribute('aria-current', 'location')
+      else link.removeAttribute('aria-current')
+    })
+  }
+  window.addEventListener('scroll', highlightSection, {passive: true})
+  window.addEventListener('resize', highlightSection)
+  window.addEventListener('hashchange', highlightSection)
+  toggle.addEventListener('click', highlightSection)
+  highlightSection()
 </script>
 </body>
 </html>

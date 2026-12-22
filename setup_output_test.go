@@ -6,6 +6,7 @@ import (
 )
 
 func TestUpgradeOutput(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	m := manifest{Agents: []string{"codex"}, Tab: "emoji", Desktop: "title"}
 	info := mouseInfo{version: "3.7", supported: true, live: true, enabled: true, linked: true}
 	var buf strings.Builder
@@ -31,6 +32,7 @@ func TestUpgradeOutput(t *testing.T) {
 }
 
 func TestUpgradePlainOutput(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("NO_COLOR", "")
 	m := manifest{Agents: []string{"codex"}, Tab: "emoji"}
@@ -48,8 +50,9 @@ func TestUpgradePlainOutput(t *testing.T) {
 }
 
 func TestSetupExamplesFollowSettings(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	for mode, want := range map[string]string{
-		"emoji": "🔴 !1 ⠋2 dev01", "auto": "!1 ⠋2 dev01", "title": "!1 ⠋2 dev01",
+		"emoji": "🔴 !1 ⠋2 ✓1 ○1 dev01", "auto": "!1 ⠋2 ✓1 ○1 dev01", "title": "!1 ⠋2 ✓1 ○1 dev01",
 		"dot": "红点", "color": "背景变红", "off": "开启彩色圆点后",
 	} {
 		got := tabExample(mode)
@@ -71,7 +74,7 @@ func TestSetupExamplesFollowSettings(t *testing.T) {
 	}
 	got := render(false)
 	if !strings.Contains(got, "🟠 Claude Code · 等待你确认或输入") || !strings.Contains(got, "订单服务") ||
-		strings.Contains(got, "校验支付接口") || !strings.Contains(got, "AI ! 1  ⠋ 2") || !strings.Contains(got, "Enter 跳转") {
+		strings.Contains(got, "校验支付接口") || !strings.Contains(got, "❯_ ! 1  ⠋ 2  ✓ 1  ○ 1") || !strings.Contains(got, "Enter 跳转") {
 		t.Fatal(got)
 	}
 	m.Desktop = "title"
@@ -90,6 +93,7 @@ func TestSetupExamplesFollowSettings(t *testing.T) {
 }
 
 func TestAgyNotificationExample(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	for _, agents := range [][]string{{"agy"}, {"agy", "codex"}} {
 		got := notificationExample(manifest{Agents: agents, Desktop: "title"})
 		if !strings.Contains(got, "🟢 Antigravity · 任务已完成") || strings.Contains(got, "等待") {

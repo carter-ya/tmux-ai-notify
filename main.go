@@ -37,26 +37,27 @@ const usage = `tmux-notify — monitor foreground AI agents in tmux
   tmux-notify hook codex|claude|agy               Read one hook event on stdin
   tmux-notify demo                                Preview a sample report
 
-Hosts are SSH aliases. Local panes are always included. Put options before hosts.`
+Hosts are SSH aliases. Local panes are always included. Put options before hosts.
+Set TMUX_NOTIFY_LANG=en or zh to override the terminal language.`
 
 // The popup targets switch-client -c, not a direct write to the tty. Accept
 // any terminal attached to this server, including a Linux virtual console.
 func chooserClient(ctx context.Context, args []string) (string, error) {
 	if len(args) != 1 || args[0] == "" {
-		return "", fmt.Errorf("expected a tmux client tty")
+		return "", errorf("expected a tmux client tty")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	cs, err := clients(ctx)
 	if err != nil {
-		return "", fmt.Errorf("list tmux clients: %w", err)
+		return "", errorf("list tmux clients: %w", err)
 	}
 	for _, c := range cs {
 		if c.tty == args[0] {
 			return c.tty, nil
 		}
 	}
-	return "", fmt.Errorf("no attached tmux client on %q", args[0])
+	return "", errorf("no attached tmux client on %q", args[0])
 }
 
 func run(ctx context.Context, args []string) error {
@@ -68,7 +69,7 @@ func run(ctx context.Context, args []string) error {
 		fmt.Println("tmux-notify", appVersion)
 		return nil
 	case "help", "-h", "--help":
-		fmt.Println(usage)
+		fmt.Println(tr(usage))
 		return nil
 	case "install", "uninstall":
 		return setup(ctx, args)
@@ -83,7 +84,7 @@ func run(ctx context.Context, args []string) error {
 		return choosePane(ctx, client)
 	case "clear-tab":
 		if len(args) != 2 {
-			return fmt.Errorf("expected a client tty")
+			return errorf("expected a client tty")
 		}
 		ctx, cancel := context.WithTimeout(ctx, time.Second)
 		defer cancel()
@@ -91,7 +92,7 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "hook", "hooks":
 		if len(args) != 2 {
-			return fmt.Errorf("expected an agent: codex, claude or agy")
+			return errorf("expected an agent: codex, claude or agy")
 		}
 		if args[0] == "hooks" {
 			return hookConfig(args[1], os.Stdout)
@@ -106,7 +107,7 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "snapshot", "status":
 		if len(args) != 1 && !(args[0] == "status" && len(args) == 2) {
-			return fmt.Errorf("%s is local only", args[0])
+			return errorf("%s is local only", args[0])
 		}
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
@@ -121,7 +122,11 @@ func run(ctx context.Context, args []string) error {
 		}
 		if args[0] == "status" {
 			if err != nil {
-				fmt.Println("AI ?")
+				if len(args) == 2 {
+					fmt.Println(statusPrefix, "?")
+				} else {
+					fmt.Println("AI ?")
+				}
 				return err
 			}
 			if len(args) == 2 {
@@ -143,14 +148,20 @@ func run(ctx context.Context, args []string) error {
 			{name: "macbook", data: Snapshot{Panes: []Pane{
 				{Session: "api", Window: "1.0", ID: "%2", Agent: "codex", State: "run"},
 				{Session: "web", Window: "0.1", ID: "%5", Agent: "claude", State: "done"},
-			}}, titles: map[string]string{"%2": "接口 · 校验订单状态", "%5": "前端 · 登录页"}},
-			{name: "dev-box", data: Snapshot{Panes: []Pane{{Session: "infra", Window: "2.0", ID: "%2", Agent: "claude", State: "wait"}, {Session: "agent", Window: "0.0", ID: "%7", Agent: "agy", State: "run"}}}},
+			}}, titles: map[string]string{"%2": tr("API · Check order status"), "%5": tr("Web · Login page")}},
+			{name: "dev-box", data: Snapshot{Panes: []Pane{
+				{Session: "infra", Window: "2.0", ID: "%2", Agent: "claude", State: "wait"},
+				{Session: "agent", Window: "0.0", ID: "%7", Agent: "agy", State: "run"},
+			}}},
+			{name: "build-box", data: Snapshot{Panes: []Pane{
+				{Session: "ci", Window: "3.0", ID: "%4", Agent: "codex", State: "idle"},
+			}}},
 		}, stdoutStyle()))
 		return nil
 	case "watch", "list":
 		return dashboard(ctx, args)
 	default:
-		return fmt.Errorf("unknown command %q\n%s", args[0], usage)
+		return errorf("unknown command %q\n%s", args[0], tr(usage))
 	}
 }
 
@@ -165,28 +176,31 @@ func stdoutStyle() reportStyle {
 
 func dashboard(ctx context.Context, args []string) (err error) {
 	watch := args[0] == "watch"
-	flags := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	flags := commandFlags(args[0])
 	var title, notify, notifyTitle bool
 	var tab string
 	var interval time.Duration
 	if watch {
-		flags.BoolVar(&notify, "notify", false, "send desktop notifications (outside tmux)")
-		flags.BoolVar(&notifyTitle, "notify-title", false, "enable notifications with local task titles")
-		flags.StringVar(&tab, "tab", "", "emoji title or iTerm2 color or dot")
-		flags.BoolVar(&title, "title", false, "set the terminal tab title (outside tmux)")
-		flags.DurationVar(&interval, "interval", 3*time.Second, "delay between polls")
+		flags.BoolVar(&notify, "notify", false, tr("send desktop notifications (outside tmux)"))
+		flags.BoolVar(&notifyTitle, "notify-title", false, tr("enable notifications with local task titles"))
+		flags.StringVar(&tab, "tab", "", tr("emoji title or iTerm2 color or dot"))
+		flags.BoolVar(&title, "title", false, tr("set the terminal tab title (outside tmux)"))
+		flags.DurationVar(&interval, "interval", 3*time.Second, tr("delay between polls"))
 	}
 	if err := flags.Parse(args[1:]); err != nil {
+		if err == flag.ErrHelp {
+			return nil
+		}
 		return err
 	}
 	if watch && interval < time.Second {
-		return fmt.Errorf("interval must be at least 1s")
+		return errorf("interval must be at least 1s")
 	}
 	host, _ := os.Hostname()
 	names := []string{strings.Split(host, ".")[0]}
 	for _, name := range flags.Args() {
 		if !destination.MatchString(name) {
-			return fmt.Errorf("invalid SSH host %q", name)
+			return errorf("invalid SSH host %q", name)
 		}
 		if !slices.Contains(names[1:], name) {
 			names = append(names, name)
@@ -198,11 +212,11 @@ func dashboard(ctx context.Context, args []string) (err error) {
 	if tab == "emoji" {
 		title, titleMode, tab = true, "emoji", ""
 	} else if tab != "" && tab != "color" && tab != "dot" {
-		return fmt.Errorf("expected -tab color, -tab dot or -tab emoji")
+		return errorf("expected -tab color, -tab dot or -tab emoji")
 	}
 	notify = notify || notifyTitle
 	if (title || tab != "" || notify) && (!tty || os.Getenv("TMUX") != "") {
-		return fmt.Errorf("-title, -tab, -notify and -notify-title require a terminal outside tmux")
+		return errorf("-title, -tab, -notify and -notify-title require a terminal outside tmux")
 	}
 	lastSignal := ""
 	if watch && tty {
@@ -265,7 +279,7 @@ func dashboard(ctx context.Context, args []string) (err error) {
 		}
 		report := table(ms, style)
 		if watch {
-			report += fmt.Sprintf("\n%s   refresh %s   Ctrl+C to exit\n", time.Now().Format("15:04:05"), interval)
+			report += fmt.Sprintf(tr("\n%s   refresh %s   Ctrl+C to exit\n"), time.Now().Format("15:04:05"), interval)
 			if tty {
 				report = watchFrame(report)
 			}

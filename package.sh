@@ -20,7 +20,7 @@ for os in darwin linux; do
         dir=$build/$name
         mkdir -p "$dir/examples" "$dir/docs"
         CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$dir/tmux-notify" .
-        cp install.sh uninstall.sh README.md SECURITY.md LICENSE VERSION "$dir/"
+        cp install.sh uninstall.sh README.md README.en.md SECURITY.md LICENSE VERSION "$dir/"
         if [ "$os" = darwin ]; then
             cp install.sh "$dir/安装.command"
             cp uninstall.sh "$dir/卸载.command"

@@ -15,19 +15,19 @@ import (
 // In particular, never overwrite the live hook state with "idle".
 func markRead(ctx context.Context, p Pane) string {
 	if p.State != "done" {
-		return "只能将 DONE 标为已读"
+		return tr("Only DONE can be marked as read")
 	}
 	if p.completion == "" {
-		return "未匹配到完成事件，请检查通知钩子"
+		return tr("No matching completion event. Check the hooks.")
 	}
 	ok, err := writeReceipt(ctx, p, p.ID, "1")
 	if err != nil {
-		return "标记失败，请确认窗格仍存在"
+		return tr("Could not mark as read. Check that the pane still exists.")
 	}
 	if !ok {
-		return "已读状态已变化，已跳过本次标记"
+		return tr("Read status changed. Skipped this update.")
 	}
-	return "已标记本轮完成结果为已读"
+	return tr("Marked this completion as read")
 }
 
 var receiptDigest = regexp.MustCompile("^[0-9a-f]{64}$")
@@ -37,7 +37,7 @@ var receiptDigest = regexp.MustCompile("^[0-9a-f]{64}$")
 func writeReceipt(ctx context.Context, p Pane, target, guard string) (bool, error) {
 	if !paneID.MatchString(p.ID) || !receiptDigest.MatchString(p.completion) ||
 		p.receipt != "" && !receiptDigest.MatchString(p.receipt) {
-		return false, fmt.Errorf("invalid read receipt")
+		return false, errorf("invalid read receipt")
 	}
 	guard = fmt.Sprintf("#{&&:%s,#{||:#{==:#{@tn_read},%s},#{==:#{@tn_read},%s}}}", guard, p.receipt, p.completion)
 	action := "set-option -p -t " + p.ID + " @tn_read " + p.completion

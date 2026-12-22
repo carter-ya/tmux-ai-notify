@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/rivo/uniseg"
 	"golang.org/x/term"
 )
 
@@ -28,18 +29,18 @@ type paneMenu struct {
 }
 
 var paneHelp = []string{
-	"r             标记已读 (仅 DONE)",
-	"↑/↓ 或 k/j    选择上一项或下一项",
-	"滚轮          上下移动选择",
-	"Enter 或点击  跳转到窗格",
-	"R             修改窗口名",
-	"  Enter       保存窗口名",
-	"  Esc/Ctrl+C  取消改名",
-	"  Backspace   删除末尾字符",
-	"  Ctrl+U      清空输入",
-	"?             打开或关闭帮助",
-	"Esc           返回列表，在列表中关闭弹窗",
-	"q 或 Ctrl+C   关闭弹窗",
+	"r             Mark as read (DONE only)",
+	"↑/↓ or k/j    Select previous or next",
+	"Mouse wheel   Move selection",
+	"Enter/click   Jump to pane",
+	"R             Rename window",
+	"  Enter       Save name",
+	"  Esc/Ctrl+C  Cancel rename",
+	"  Backspace   Delete last character",
+	"  Ctrl+U      Clear input",
+	"?             Toggle help",
+	"Esc           Back to list or close popup",
+	"q or Ctrl+C   Close popup",
 }
 
 // Consume list actions while help is open, even when panes refresh behind it.
@@ -72,23 +73,58 @@ func (m *paneMenu) refresh(s Snapshot) {
 	m.cursor = max(0, slices.IndexFunc(m.rows, func(p Pane) bool { return p.ID == id }))
 }
 
-func (m *paneMenu) render(height int) string {
+// The cursor is always at the end. Drop the prompt before scrolling the
+// visible name, and never split a grapheme or change the submitted input.
+func renameLine(input string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	const cursor = "▏"
+	space := width - 1
+	name := clean(input)
+	cells := uniseg.StringWidth(name)
+	prompt := tr("New window name > ")
+	if uniseg.StringWidth(prompt)+cells <= space {
+		return prompt + name + cursor
+	}
+	if cells <= space {
+		return name + cursor
+	}
+	// Leave room for a wide character even in a three-column popup.
+	marker := ""
+	if space > 2 {
+		marker = "…"
+		space--
+	}
+	g := uniseg.NewGraphemes(name)
+	start := 0
+	for cells > space && g.Next() {
+		cells -= g.Width()
+		_, start = g.Positions()
+	}
+	return marker + name[start:] + cursor
+}
+
+func (m *paneMenu) render(width, height int) string {
 	var b strings.Builder
 	b.WriteString("\033[H\033[2J")
 	if height < 4 {
 		m.first, m.visible = 0, 0
-		return b.String() + "请放大终端窗口，Esc 退出"
+		if m.editing {
+			return b.String() + renameLine(m.input, width)
+		}
+		return b.String() + tr("Enlarge terminal or press Esc")
 	}
 	if m.help {
 		m.first, m.visible = 0, 0
 		n := min(len(paneHelp), height-1)
 		m.helpOffset = max(0, min(m.helpOffset, len(paneHelp)-n))
-		b.WriteString("快捷键  |  ? / Esc 返回列表")
+		b.WriteString(tr("Shortcuts  |  ? / Esc to return"))
 		if n < len(paneHelp) {
-			b.WriteString("  ↑/↓ 滚动")
+			b.WriteString(tr("  ↑/↓ scroll"))
 		}
 		for _, line := range paneHelp[m.helpOffset : m.helpOffset+n] {
-			b.WriteString("\r\n" + line)
+			b.WriteString("\r\n" + tr(line))
 		}
 		return b.String()
 	}
@@ -98,17 +134,17 @@ func (m *paneMenu) render(height int) string {
 		m.first = m.cursor - m.visible + 1
 	}
 	// Keep shortcuts visible even when the state counts fill a narrow popup.
-	counts := summary([]machine{{data: Snapshot{Panes: m.rows}}})
+	counts := textSummary(statusPrefix, []machine{{data: Snapshot{Panes: m.rows}}})
 	if m.editing {
-		b.WriteString(counts)
+		b.WriteString(tr("Enter save  Esc cancel  Ctrl+U clear"))
 	} else if len(m.rows) == 0 {
-		b.WriteString(counts + "  |  ? 帮助  Esc 关闭")
+		b.WriteString(counts + tr("  |  ? help  Esc close"))
 	} else {
-		b.WriteString("r 标记已读 (仅 DONE)  ? 帮助  ↑/↓ 选择  Enter 跳转  R 改名  Esc 关闭")
+		b.WriteString(tr("r read (DONE only)  ? help  ↑/↓ select  Enter jump  R rename  Esc close"))
 	}
-	b.WriteString("\033[2;1H  STATE     AGENT    SESSION:WIN.PANE  窗口名 · 标题 / 项目")
+	b.WriteString("\033[2;1H  STATE     AGENT    SESSION:WIN.PANE  " + tr("Window · Title / Project"))
 	if len(m.rows) == 0 {
-		b.WriteString("\033[3;1H当前没有正在运行的 AI 工具")
+		b.WriteString("\033[3;1H" + tr("No active AI agents"))
 		return b.String()
 	}
 	for i, p := range m.rows[m.first : m.first+m.visible] {
@@ -127,14 +163,14 @@ func (m *paneMenu) render(height int) string {
 	}
 	fmt.Fprintf(&b, "\033[%d;1H", height)
 	if m.editing {
-		fmt.Fprintf(&b, "新窗口名（Enter 保存，Esc 取消）> %s▏", clean(m.input))
+		b.WriteString(renameLine(m.input, width))
 		return b.String()
 	}
 	fmt.Fprintf(&b, "%d/%d  %s", m.cursor+1, len(m.rows), m.rows[m.cursor].ID)
 	if m.notice != "" {
 		b.WriteString("  " + m.notice)
 	} else if m.rows[m.cursor].State == "unknown" {
-		b.WriteString("  ? 状态未知，检查标题和通知钩子，无需重启 tmux")
+		b.WriteString(tr("  ? Unknown state. Check the title and hooks."))
 	}
 	b.WriteString("  |  " + counts)
 	return b.String()
@@ -165,7 +201,7 @@ func (m *paneMenu) editKey(ctx context.Context, key string) {
 			return
 		}
 		if !utf8.ValidString(name) || clean(name) != name {
-			m.notice = "窗口名包含无效字符，未修改"
+			m.notice = tr("Invalid characters. Window name unchanged.")
 			return
 		}
 		// rename-window expands tmux formats. Keep the supplied text literal.
@@ -176,9 +212,9 @@ func (m *paneMenu) editKey(ctx context.Context, key string) {
 		}
 		id := m.rows[m.cursor].ID
 		if _, err := tmux(ctx, "rename-window", "-t", id, "--", name); err != nil {
-			m.notice = "修改失败，请确认目标窗格仍存在"
+			m.notice = tr("Rename failed. Check that the pane still exists.")
 		} else {
-			m.notice = "已修改 tmux 窗口名"
+			m.notice = tr("Renamed tmux window")
 		}
 	case "\x7f", "\b":
 		_, size := utf8.DecodeLastRuneInString(m.input)
@@ -276,11 +312,11 @@ func choosePane(ctx context.Context, client string) error {
 			refresh = false
 		}
 		if redraw {
-			_, height, err := term.GetSize(fd)
+			width, height, err := term.GetSize(fd)
 			if err != nil {
 				return err
 			}
-			fmt.Print(menu.render(height))
+			fmt.Print(menu.render(width, height))
 			frames = nil
 			visible := menu.rows[menu.first : menu.first+menu.visible]
 			if !menu.editing && slices.ContainsFunc(visible, func(p Pane) bool { return p.State == "run" }) {

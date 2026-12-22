@@ -75,6 +75,7 @@ func TestMousePromptConditions(t *testing.T) {
 }
 
 func TestManagedMouseLifecycle(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	for _, original := range []string{"on", "off"} {
 		t.Run(original, func(t *testing.T) {
 			ctx, call := configServer(t)
@@ -110,6 +111,7 @@ func TestManagedMouseLifecycle(t *testing.T) {
 }
 
 func TestManagedMouseConflict(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	ctx, call := configServer(t)
 	info := inspectMouse(ctx)
 	if !info.supported {

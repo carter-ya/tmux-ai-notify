@@ -11,3 +11,15 @@
 - 仅查询可信的 SSH 主机，先通过独立渠道核对主机指纹。快照含 tmux 会话名，分享输出前请检查项目名称。
 - 单次 SSH 快照上限为 1 MiB，单个 hook 事件上限为 8 MiB。超限时对应主机显示 OFFLINE，或本次 hook 更新失败。上次状态可能继续显示。
 - 建议使用最新稳定版和已修复安全问题的 Go 工具链。维护者会在当前开发分支处理安全修复。
+
+## Security
+
+Please report vulnerabilities privately through **Security → Report a vulnerability** on GitHub. If private reports are unavailable, open an issue asking for a private contact channel and leave out the details.
+
+Include the affected version, OS, tmux version, impact and a minimal reproduction using fictional data. Keep installation records, agent and SSH configuration, raw hook input, thread IDs and unredacted screenshots private. The installation record contains configuration backups and may include secrets.
+
+- Download releases from a trusted source and verify SHA256SUMS. Checksums detect corruption. Verify the source separately.
+- Review changes with `./install.sh --agents all --dry-run`. Use a trusted PATH and configuration directories. Run the installer as your regular user.
+- Verify SSH host keys independently. Check session names before sharing snapshots.
+- The size limits are 1 MiB per SSH snapshot and 8 MiB per hook event. Oversized snapshots show the host as OFFLINE. A rejected event can leave the previous state visible.
+- Use the latest stable release and a patched Go toolchain. Security fixes are developed on the current development branch.

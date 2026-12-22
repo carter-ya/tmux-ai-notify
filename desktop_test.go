@@ -12,6 +12,7 @@ import (
 )
 
 func TestDesktopChanges(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	p := Pane{ID: "%0", Session: "项目", Window: "1.0", Agent: "codex", State: "wait"}
 	m := machine{name: "dev", data: Snapshot{Panes: []Pane{p}}, titles: map[string]string{"%0": "private title"}}
 	var prev string
@@ -54,6 +55,7 @@ func TestDesktopChanges(t *testing.T) {
 }
 
 func TestDesktopBatchAndEscaping(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	m := machine{name: "one", data: Snapshot{Panes: []Pane{
 		{ID: "%1", State: "done", Agent: "claude"},
 		{ID: "%2", State: "wait", Agent: "agy", Session: "a\a\x1b]0;bad\n\u009c" + strings.Repeat("x", 1000), Window: "2.3"},
@@ -72,6 +74,7 @@ func TestDesktopBatchAndEscaping(t *testing.T) {
 
 // Capture bytes written to a real, isolated PTY with the Tab feature off.
 func TestDesktopTerminal(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	ctx, call := configServer(t)
 	c := tabClient{pid: "123", tty: call("display-message", "-p", "#{pane_tty}"), session: "$0", mode: "off"}
 	call("pipe-pane", "-t", "%0", `cat > "$HOME/output"`)
@@ -122,6 +125,7 @@ func TestDesktopTerminal(t *testing.T) {
 }
 
 func TestDesktopDetailAndProtocols(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	ctx, call := configServer(t)
 	const id = "11111111-1111-7111-8111-111111111111"
 	dir := os.Getenv("HOME")
@@ -268,6 +272,7 @@ func TestDesktopRetry(t *testing.T) {
 }
 
 func TestDesktopDetailTimeout(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	dir := isolated(t)
 	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte("#!/bin/sh\nexec /bin/sleep 3\n"), 0700); err != nil {
 		t.Fatal(err)

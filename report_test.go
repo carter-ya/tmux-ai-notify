@@ -11,6 +11,24 @@ import (
 	"github.com/rivo/uniseg"
 )
 
+func TestStatusPrefix(t *testing.T) {
+	if uniseg.StringWidth(statusPrefix) != 2 {
+		t.Fatalf("unexpected status prefix width: %q", statusPrefix)
+	}
+	for _, color := range []bool{false, true} {
+		if got := statusSummary(Snapshot{}, 0, color); got != "❯_ 0" {
+			t.Fatal(got)
+		}
+	}
+	ms := []machine{{data: Snapshot{Panes: []Pane{{State: "idle"}}}}}
+	if got := table(ms, reportStyle{terminal: true}); !strings.HasPrefix(got, "❯_ IDLE 1\n") || !strings.Contains(got, "○ IDLE") {
+		t.Fatal(got)
+	}
+	if got := table(ms, reportStyle{}); !strings.HasPrefix(got, "AI IDLE 1\n") || strings.Contains(got, statusPrefix) {
+		t.Fatal(got)
+	}
+}
+
 func TestLocalReport(t *testing.T) {
 	ms := []machine{{
 		name: "my-host",

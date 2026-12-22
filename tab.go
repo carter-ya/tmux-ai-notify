@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/base64"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -159,7 +158,7 @@ var ttyPattern = regexp.MustCompile(`^/dev/(pts/[0-9]+|ttys[0-9]+)$`)
 
 func openTTY(path string) (*os.File, error) {
 	if !ttyPattern.MatchString(path) {
-		return nil, fmt.Errorf("invalid client tty")
+		return nil, errorf("invalid client tty")
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NOCTTY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
@@ -172,7 +171,7 @@ func openTTY(path string) (*os.File, error) {
 	}
 	if info.Mode()&os.ModeCharDevice == 0 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Getuid()) {
 		f.Close()
-		return nil, fmt.Errorf("not an owned terminal")
+		return nil, errorf("not an owned terminal")
 	}
 	return f, nil
 }
@@ -427,5 +426,5 @@ func clientStatus(ctx context.Context, pid string, now time.Time) (Snapshot, fun
 		}
 		return s, updateTerminal(ctx, c, prev, all, now), nil
 	}
-	return Snapshot{}, nil, fmt.Errorf("tmux client %q has no attached session", pid)
+	return Snapshot{}, nil, errorf("tmux client %q has no attached session", pid)
 }

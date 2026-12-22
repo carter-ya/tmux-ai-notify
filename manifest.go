@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,14 +23,14 @@ func (f *ownedFile) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	if raw.Existed == nil || len(raw.Original) == 0 {
-		return fmt.Errorf("文件备份字段不完整")
+		return errorf("incomplete backup fields")
 	}
 	*f = ownedFile{Path: raw.Path, Existed: *raw.Existed, Digest: raw.Digest}
 	if err := json.Unmarshal(raw.Original, &f.Original); err != nil {
 		return err
 	}
 	if f.Existed != (f.Original != nil) {
-		return fmt.Errorf("文件备份与原始存在状态不一致")
+		return errorf("file backup conflicts with the original file's existence")
 	}
 	return nil
 }
@@ -48,31 +47,31 @@ func (m manifest) validate(paths map[string]string) error {
 	switch m.Version {
 	case 1:
 		if m.Integrity != "" || m.AppVersion != "" || m.Mouse || m.Desktop != "" {
-			return fmt.Errorf("安装记录版本不一致")
+			return errorf("installation record version mismatch")
 		}
 	case 2:
 		if m.Integrity != m.checksum() {
-			return fmt.Errorf("完整性校验失败")
+			return errorf("integrity check failed")
 		}
 	default:
-		return fmt.Errorf("未知安装记录版本")
+		return errorf("unknown installation record version")
 	}
 	if m.Desktop != "" && m.Desktop != "on" && m.Desktop != "title" {
-		return fmt.Errorf("无效的系统通知设置")
+		return errorf("invalid desktop notification settings")
 	}
 	if !slices.Contains(installTabModes, m.Tab) || len(m.Agents) == 0 {
-		return fmt.Errorf("缺少有效的显示模式或 Agent 列表")
+		return errorf("missing or invalid display mode or agent list")
 	}
 	required := map[string]bool{"binary": true, "snippet": true, "agents": true, "tmux": true}
 	for _, agent := range m.Agents {
 		if !slices.Contains(agentNames, agent) || required[agent] {
-			return fmt.Errorf("无效或重复的 Agent")
+			return errorf("invalid or duplicate agent")
 		}
 		required[agent] = true
 	}
 	for key := range required {
 		if _, ok := m.Files[key]; !ok {
-			return fmt.Errorf("缺少 %s 文件记录", key)
+			return errorf("missing file record for %s", key)
 		}
 	}
 	// Old installations may own the title. New ones only manage the shell
@@ -80,17 +79,17 @@ func (m manifest) validate(paths map[string]string) error {
 	for key, rec := range m.Files {
 		codexFile := key == "title" || m.Version == 2 && slices.Contains(codexShellFiles, key)
 		if !required[key] && !(codexFile && required["codex"]) {
-			return fmt.Errorf("多余的 %s 文件记录", key)
+			return errorf("unexpected file record for %s", key)
 		}
 		if !filepath.IsAbs(rec.Path) || rec.Path != paths[key] {
-			return fmt.Errorf("%s 的路径与当前配置不一致，请使用安装时的 HOME 和配置目录", key)
+			return errorf("path mismatch for %s, use the same HOME and configuration directories as during installation", key)
 		}
 		if _, err := hex.DecodeString(rec.Digest); err != nil || len(rec.Digest) != 64 {
-			return fmt.Errorf("%s 的文件摘要无效", key)
+			return errorf("invalid file digest for %s", key)
 		}
 		if key == "binary" || key == "agents" || key == "snippet" {
 			if rec.Existed {
-				return fmt.Errorf("%s 不应包含用户备份", key)
+				return errorf("%s should not contain a user backup", key)
 			}
 			continue
 		}
@@ -108,12 +107,12 @@ func (m manifest) validate(paths map[string]string) error {
 				applied, err = editHooks(rec.Original, nil, key, paths["binary"], replayLegacyHooks)
 			}
 			if err != nil || digest(applied) != rec.Digest || same(applied, rec.Original) {
-				return fmt.Errorf("旧记录中 %s 的备份无法验证", key)
+				return errorf("could not verify the legacy backup for %s", key)
 			}
 		}
 	}
 	if m.Files["agents"].Digest != digest([]byte(strings.Join(m.Agents, ",")+"\n")) {
-		return fmt.Errorf("Agent 列表与文件记录不一致")
+		return errorf("agent list does not match file records")
 	}
 	return nil
 }
@@ -126,7 +125,7 @@ func checkOrphans(paths map[string]string) error {
 		// block on a special file when checking another shell's config.
 		if info, err := os.Lstat(paths[key]); err == nil && info.Mode().IsRegular() {
 			if data, err := os.ReadFile(paths[key]); err == nil && bytes.Contains(data, []byte("# >>> tmux-notify codex >>>")) {
-				return fmt.Errorf("install.json 缺失，但 %s 存在安装痕迹。请恢复原安装记录或核对并清理残留后重试", paths[key])
+				return errorf("install.json is missing but %s shows signs of a previous installation. Restore the record or review and remove the remnants before retrying", paths[key])
 			}
 		}
 	}
@@ -164,7 +163,7 @@ func checkOrphans(paths map[string]string) error {
 				continue
 			}
 		}
-		return fmt.Errorf("install.json 缺失，但 %s 存在安装痕迹。请恢复原安装记录或核对并清理残留后重试", path)
+		return errorf("install.json is missing but %s shows signs of a previous installation. Restore the record or review and remove the remnants before retrying", path)
 	}
 	return nil
 }

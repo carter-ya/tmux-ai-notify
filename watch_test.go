@@ -9,6 +9,7 @@ import (
 )
 
 func TestWatchKeyboard(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "en")
 	if os.Getenv("TN_WATCH_CHILD") == "1" {
 		ctx, stop := context.WithTimeout(context.Background(), 8*time.Second)
 		defer stop()

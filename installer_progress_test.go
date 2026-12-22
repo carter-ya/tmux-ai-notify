@@ -37,20 +37,24 @@ func TestInstallerProgressFitsPane(t *testing.T) {
 		}
 		return line
 	}
-	for _, cols := range []int{20, 40, 50, 60, 80, 120} {
-		got := frame(cols, "content-length: 2097152\r\n")
-		if !strings.Contains(got, "1.00 / 2.00 MiB") || cols >= 40 && !strings.Contains(got, "50%") ||
-			cols >= 80 && !strings.Contains(got, "剩余约 2s") {
-			t.Fatalf("unexpected %d-column frame: %q", cols, got)
-		}
-		got = frame(cols, "")
-		if !strings.Contains(got, "1.00 MiB") || strings.ContainsAny(got, "%剩") {
-			t.Fatalf("missing total in %d columns: %q", cols, got)
+	for lang, eta := range map[string]string{"zh": "剩余约 2s", "en": "ETA 2s"} {
+		t.Setenv("TMUX_NOTIFY_LANG", lang)
+		for _, cols := range []int{20, 40, 50, 60, 80, 120} {
+			got := frame(cols, "content-length: 2097152\r\n")
+			if !strings.Contains(got, "1.00 / 2.00 MiB") || cols >= 40 && !strings.Contains(got, "50%") ||
+				cols >= 80 && !strings.Contains(got, eta) {
+				t.Fatalf("unexpected %d-column frame: %q", cols, got)
+			}
+			got = frame(cols, "")
+			if !strings.Contains(got, "1.00 MiB") || strings.ContainsAny(got, "%剩") || strings.Contains(got, "ETA") {
+				t.Fatalf("missing total in %d columns: %q", cols, got)
+			}
 		}
 	}
 }
 
 func TestInstallerProgressResize(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	// Change the reported tty size during the transfer. Render inside the
 	// mock download so the test does not depend on a background timer.
 	script := installerFunctions(t) + `

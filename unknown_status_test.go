@@ -6,6 +6,7 @@ import (
 )
 
 func TestUnknownStatusGuidance(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	var snap Snapshot
 	for i := 0; i < 7; i++ {
 		snap.Panes = append(snap.Panes, Pane{Agent: "codex", State: "unknown"})

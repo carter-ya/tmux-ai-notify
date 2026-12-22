@@ -47,38 +47,38 @@ func (info mouseInfo) needsChoice() bool {
 
 func (info mouseInfo) notice(manage, preview bool) string {
 	if info.version == "" {
-		return "未能检测 tmux 版本，状态栏点击需要 tmux 3.4 及以上。"
+		return tr("Could not detect the tmux version. Status bar clicks require tmux 3.4 or later.")
 	}
-	return "tmux " + info.version + " · 状态栏点击  " + info.clickDetails(manage, preview)
+	return "tmux " + info.version + tr(" · Status click  ") + info.clickDetails(manage, preview)
 }
 
 func (info mouseInfo) clickDetails(manage, preview bool) string {
-	const fallback = "可用前缀键 + 大写 N 打开面板。"
-	const enable = "\n  可重新运行安装器，勾选「点击状态栏打开面板」。"
+	fallback := tr(" Press prefix + N to open the panel.")
+	enable := tr("\n  Run the installer again and select “Click status for panel”.")
 	switch {
 	case !info.supported:
-		return "需要 tmux 3.4 及以上。" + fallback
+		return tr("Requires tmux 3.4 or later.") + fallback
 	case preview || !info.live:
 		if manage {
-			plan := "绑定成功后将开启全局鼠标。"
+			plan := tr("Global mouse mode will be enabled if the binding succeeds.")
 			if info.legacy {
-				plan = "绑定成功后将开启全局鼠标和兼容模式，默认绑定的注释无法恢复。"
+				plan = tr("A successful binding will enable global mouse and compatibility modes. Default binding notes cannot be restored.")
 			}
 			return plan
 		}
 		if info.legacy && !info.opted {
-			return "沿用原设置。兼容模式无法恢复默认绑定的注释。" + enable
+			return tr("Keeping existing settings. Compatibility mode cannot restore default binding notes.") + enable
 		}
-		return "沿用原设置，需开启 tmux 鼠标。" + enable
+		return tr("Keeping existing settings. Enable mouse mode in tmux to use clicks.") + enable
 	case info.enabled && info.linked:
-		return "已启用，左键点击 AI 摘要打开面板。"
+		return tr("Enabled. Click the status summary to open the panel.")
 	case !info.linked && (manage || !info.legacy || info.opted):
-		return "未生效，请检查鼠标绑定和 status-right 配置。" + fallback
+		return tr("Inactive. Check the mouse binding and status-right.") + fallback
 	case manage:
-		return "当前会话关闭了鼠标，请检查会话的 mouse 设置。" + fallback
+		return tr("Mouse mode is off in this session. Check the session mouse option.") + fallback
 	case info.legacy && !info.linked:
-		return "需要兼容模式，默认绑定的注释无法恢复。" + enable
+		return tr("Compatibility mode is required. Default binding notes cannot be restored.") + enable
 	default:
-		return "鼠标未开启。" + enable
+		return tr("Mouse mode is off.") + enable
 	}
 }

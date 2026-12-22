@@ -14,6 +14,7 @@ import (
 )
 
 func TestInstallMenu(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	run := func(m *installMenu, available, installed []string, keys string) ([]string, string) {
 		t.Helper()
 		r, w, err := os.Pipe()
@@ -53,6 +54,48 @@ func TestInstallMenu(t *testing.T) {
 	got, screen = run(m, agentNames, agentNames[:2], " j \x03")
 	if m.confirmed || len(got) != 0 || !strings.Contains(screen, "Enter 预览") {
 		t.Fatal(m, screen)
+	}
+}
+
+func TestInstallMenuExamples(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "en")
+	m := &installMenu{tab: "emoji", desktop: "on"}
+	render := func(cursor, height int) string {
+		rows := m.rows([]string{"codex"}, []bool{true})
+		return m.renderSize(80, height, nil, rows, cursor, "")
+	}
+	if got := render(0, 24); !strings.Contains(got, "Example  ❯_ ! 1  ⠋ 2  ✓ 1  ○ 1") {
+		t.Fatal(got)
+	}
+	if got := render(3, 24); !strings.Contains(got, "Example  🔴 !1 ⠋2 ✓1 ○1 dev01") || strings.Contains(got, "\x1b]") {
+		t.Fatal(got)
+	}
+	m.toggle("tab", 1)
+	if got := render(3, 24); !strings.Contains(got, "Example  !1 ⠋2 ✓1 ○1 dev01") || strings.Contains(got, "🔴") {
+		t.Fatal(got)
+	}
+	m.toggle("title", 0)
+	if got := render(2, 24); !strings.Contains(got, "Check payment API") {
+		t.Fatal(got)
+	}
+	if got := render(3, 8); strings.Contains(got, "Example") || !strings.Contains(got, "Esc cancel") {
+		t.Fatal(got)
+	}
+}
+
+func TestNarrowEnglishTabHint(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "en")
+	t.Setenv("NO_COLOR", "1")
+	m := &installMenu{tab: "emoji"}
+	rows := m.rows(nil, nil)
+	screen := m.renderSize(30, 8, []string{"codex"}, rows, len(rows)-1, "")
+	for _, want := range []string{"> [x] Tabs", "←/→ to change tab style", "Space toggle", "Enter save", "Esc cancel"} {
+		if !strings.Contains(screen, want) {
+			t.Errorf("30x8: missing %q in %q", want, screen)
+		}
+	}
+	if strings.Count(screen, "\r\n") >= 8 {
+		t.Errorf("30x8: too many lines in %q", screen)
 	}
 }
 
@@ -108,6 +151,7 @@ func TestInstalledDesktopDefaults(t *testing.T) {
 }
 
 func TestLegacyMouseWarningFits(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	t.Setenv("NO_COLOR", "1")
 	m := &installMenu{offerMouse: true, legacyMouse: true, tab: "emoji"}
 	rows := m.rows(agentNames, make([]bool, len(agentNames)))

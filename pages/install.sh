@@ -2,15 +2,30 @@
 # Standalone installer for https://carter-ya.github.io/tmux-notify/
 set -eu
 
+# Match language() in i18n.go, including locales such as zh_CN.UTF-8.
+locale_name=${TMUX_NOTIFY_LANG:-auto}
+case "$locale_name" in
+    [Aa][Uu][Tt][Oo]) locale_name=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} ;;
+esac
+case "$locale_name" in
+    [Zz][Hh]|[Zz][Hh][_.@-]*) lang=zh ;;
+    *) lang=en ;;
+esac
+
+msg() {
+    if [ "$lang" = zh ]; then printf '%s' "$2"; else printf '%s' "$1"; fi
+}
+
 styled() {
     [ -t "$1" ] && [ "${TERM:-}" != dumb ] && [ -z "${NO_COLOR:-}" ]
 }
 
 fail() {
+    message=$(msg "$1" "$2")
     if styled 2; then
-        printf '\033[1;31m❌ tmux-notify\033[0m  %s\n' "$*" >&2
+        printf '\033[1;31m❌ tmux-notify\033[0m  %s\n' "$message" >&2
     else
-        printf 'tmux-notify: %s\n' "$*" >&2
+        printf 'tmux-notify: %s\n' "$message" >&2
     fi
     exit 1
 }
@@ -54,13 +69,13 @@ progress_frame() {
         return 0
     fi
     meter_visible=1
-    LC_ALL=C awk -v cols="$1" -v bytes="$2" -v elapsed="$3" '
+    LC_ALL=C awk -v lang="$lang" -v cols="$1" -v bytes="$2" -v elapsed="$3" '
         # Redirects may have their own Content-Length.
         /^HTTP\// { ok = ($2 == 200); total = 0 }
         ok && tolower($1) == "content-length:" && $2 ~ /^[0-9]+\r?$/ { total = $2 + 0 }
         END {
             small = sprintf("%.2f MiB", bytes/1048576)
-            size = "已下载 " small
+            size = (lang == "zh" ? "已下载 " : "Downloaded ") small
             if (total > 0 && total >= bytes) {
                 pct = int(100 * bytes / total)
                 n = int(pct / 10)
@@ -70,7 +85,7 @@ progress_frame() {
             }
             if (elapsed > 0 && bytes > 0) {
                 speed = sprintf("  %.0f KiB/s", bytes/elapsed/1024)
-                if (total > bytes) eta = sprintf("  剩余约 %ds", int(((total-bytes)*elapsed-1)/bytes)+1)
+                if (total > bytes) eta = sprintf((lang == "zh" ? "  剩余约 %ds" : "  ETA %ds"), int(((total-bytes)*elapsed-1)/bytes)+1)
             }
             line = "         " bar percent size speed eta
             if (length(line) >= cols) line = "  " percent size speed eta
@@ -108,7 +123,7 @@ download_archive() (
         download "$archive"
         exit $?
     fi
-    printf '         正在连接…'
+    printf '       %s' "$(msg 'Connecting…' '正在连接…')"
     show_progress &
     meter=$!
     trap stop_progress EXIT
@@ -122,10 +137,10 @@ download_archive() (
     [ "$rc" -eq 0 ] || exit "$rc"
     cols=$(progress_width)
     progress_fits "$cols" || exit 0
-    printf '%s\n' "$stats" | LC_ALL=C awk -v cols="$cols" 'NF == 3 {
+    printf '%s\n' "$stats" | LC_ALL=C awk -v lang="$lang" -v cols="$cols" 'NF == 3 {
         line = sprintf("100%%  %.2f MiB", $1/1048576)
         if (length(line) >= cols) next
-        details = sprintf("  ·  %.2f MiB/s  ·  %.2f 秒", $2/1048576, $3)
+        details = sprintf("  ·  %.2f MiB/s  ·  %.2f %s", $2/1048576, $3, (lang == "zh" ? "秒" : "s"))
         if (length(line details) < cols) line = line details
         full = "         [##########] " line
         printf "\033[32m%s\033[0m\n", (length(full) < cols ? full : line)
@@ -135,11 +150,12 @@ download_archive() (
 main() {
     case "${1:-}" in
         -h|--help)
-            echo '直接运行 sh install.sh，勾选要接入的工具和提醒方式。再次运行可修改设置。'
+            echo "$(msg 'Run sh install.sh to choose agents and alerts. Run it again to change settings.' '直接运行 sh install.sh，勾选要接入的工具和提醒方式。再次运行可修改设置。')"
             echo 'sh install.sh [--agents codex,claude,agy|all] [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off] [--dry-run]'
             echo 'sh install.sh --upgrade [--mouse on|keep] [--desktop on|title|off] [--dry-run]'
-            echo '--mouse on 开启全局鼠标和 AI 摘要点击，tmux 3.4–3.6 无法恢复默认绑定的注释。keep 沿用 tmux 设置。'
+            echo "$(msg '--mouse on enables global mouse mode and status summary clicks. tmux 3.4–3.6 cannot restore default binding notes. Use keep to preserve tmux settings.' '--mouse on 开启全局鼠标和 状态摘要点击，tmux 3.4–3.6 无法恢复默认绑定的注释。keep 沿用 tmux 设置。')"
             echo 'sh install.sh --uninstall [--dry-run]'
+            echo "$(msg 'Language' '语言')  TMUX_NOTIFY_LANG=en|zh|auto"
             return ;;
         --uninstall) action=uninstall; shift ;;
         *) action=install ;;
@@ -148,12 +164,12 @@ main() {
     case "$(uname -s)" in
         Darwin) os=darwin ;;
         Linux) os=linux ;;
-        *) fail '仅支持 macOS 和 Linux' ;;
+        *) fail 'Only macOS and Linux are supported' '仅支持 macOS 和 Linux' ;;
     esac
     case "$(uname -m)" in
         arm64|aarch64) arch=arm64 ;;
         x86_64|amd64) arch=amd64 ;;
-        *) fail '仅支持 arm64 和 amd64' ;;
+        *) fail 'Only arm64 and amd64 are supported' '仅支持 arm64 和 amd64' ;;
     esac
 
     base=https://github.com/carter-ya/tmux-notify/releases/latest/download
@@ -167,33 +183,33 @@ main() {
         export TMUX_NOTIFY_INSTALL_SOURCE=pages
         if styled 1; then
             tool=tmux-notify
-            if [ "$action" = uninstall ]; then tool=卸载工具; fi
-            printf '\033[1;36m📦 正在下载 %s\033[0m  %s/%s\n' "$tool" "$os" "$arch"
+            if [ "$action" = uninstall ]; then tool=$(msg uninstaller 卸载工具); fi
+            printf '\033[1;36m📦 %s %s\033[0m  %s/%s\n' "$(msg Downloading 正在下载)" "$tool" "$os" "$arch"
         elif [ "$action" = uninstall ]; then
-            echo '正在下载并校验卸载工具…'
+            echo "$(msg 'Downloading and verifying the uninstaller…' '正在下载并校验卸载工具…')"
         else
-            echo '正在下载并校验 tmux-notify…'
+            echo "$(msg 'Downloading and verifying tmux-notify…' '正在下载并校验 tmux-notify…')"
         fi
-        step 1 '获取校验清单 SHA256SUMS'
-        download SHA256SUMS --silent || fail '无法下载 SHA256SUMS'
+        step 1 "$(msg 'Fetch SHA256SUMS' '获取校验清单 SHA256SUMS')"
+        download SHA256SUMS --silent || fail 'Could not download SHA256SUMS' '无法下载 SHA256SUMS'
         # Pass only the selected local filename to the checksum utility.
         grep -E "^[0-9a-f]{64}  $name[.]tar[.]gz$" SHA256SUMS > selected.sha256 ||
-            fail '未找到对应平台的 SHA-256 校验值'
-        [ "$(wc -l < selected.sha256)" -eq 1 ] || fail '校验值重复'
-        step 2 "下载安装包 $archive"
-        download_archive || fail "无法下载 $archive"
-        step 3 '校验安装包 SHA-256'
+            fail 'No SHA-256 checksum found for this platform' '未找到对应平台的 SHA-256 校验值'
+        [ "$(wc -l < selected.sha256)" -eq 1 ] || fail 'Duplicate checksum' '校验值重复'
+        step 2 "$(msg "Download $archive" "下载安装包 $archive")"
+        download_archive || fail "Could not download $archive" "无法下载 $archive"
+        step 3 "$(msg 'Verify the archive SHA-256 checksum' '校验安装包 SHA-256')"
         if command -v sha256sum >/dev/null 2>&1; then
-            sha256sum -c selected.sha256 >/dev/null || fail '安装包校验失败，已停止'
+            sha256sum -c selected.sha256 >/dev/null || fail 'Archive checksum mismatch. Stopping.' '安装包校验失败，已停止'
         elif command -v shasum >/dev/null 2>&1; then
-            shasum -a 256 -c selected.sha256 >/dev/null || fail '安装包校验失败，已停止'
+            shasum -a 256 -c selected.sha256 >/dev/null || fail 'Archive checksum mismatch. Stopping.' '安装包校验失败，已停止'
         else
-            fail '需要 sha256sum 或 shasum'
+            fail 'Install sha256sum or shasum first' '需要 sha256sum 或 shasum'
         fi
         if styled 1; then
-            printf '         \033[32m✓ SHA-256 校验通过\033[0m，正在解压…\n'
+            printf '         \033[32m✓ %s\033[0m%s\n' "$(msg 'SHA-256 verified' 'SHA-256 校验通过')" "$(msg '  Extracting…' '，正在解压…')"
         fi
-        tar -xzf "$archive" "$name/tmux-notify" || fail '安装包解压失败'
+        tar -xzf "$archive" "$name/tmux-notify" || fail 'Could not extract the archive' '安装包解压失败'
         # With curl | sh, stdin belongs to the script. Restore the picker terminal.
         if [ ! -t 0 ] && ( : </dev/tty ) 2>/dev/null; then
             exec </dev/tty

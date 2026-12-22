@@ -147,7 +147,7 @@ func unload(ctx context.Context) {
 			_, _ = tmux(ctx, "unbind-key", "-T", "prefix", "N")
 		}
 	} else if strings.Contains(key, "tmux-notify") {
-		fmt.Fprintln(os.Stderr, "保留现有的前缀键 + N 绑定，无法确认它由本次安装创建。")
+		fmt.Fprintln(os.Stderr, tr("Kept the existing prefix + N binding because its origin could not be verified."))
 	}
 	_, _ = tmux(ctx, "set-option", "-gu", "@tn_binding")
 	const hook = "client-detached[73461]"
@@ -155,7 +155,7 @@ func unload(ctx context.Context) {
 	if saved := get("show-options", "-gqv", "@tn_detach"); saved != "" && saved == current {
 		_, _ = tmux(ctx, "set-hook", "-gu", hook)
 	} else if strings.Contains(current, "tmux-notify") {
-		fmt.Fprintln(os.Stderr, "保留无法确认归属的 client-detached[73461]，旧版加载的临时绑定和钩子会在该 tmux 服务下次启动时失效。")
+		fmt.Fprintln(os.Stderr, tr("Kept client-detached[73461] because its origin could not be verified. Temporary bindings and hooks from older versions expire when the tmux server restarts."))
 	}
 	_, _ = tmux(ctx, "set-option", "-gu", "@tn_detach")
 	_, _ = tmux(ctx, "set-option", "-gu", "@tn_tab")

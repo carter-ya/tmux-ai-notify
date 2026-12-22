@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -100,17 +99,17 @@ func editTmux(data []byte, remove bool) ([]byte, error) {
 		switch text {
 		case tmuxStart:
 			if start >= 0 {
-				return nil, fmt.Errorf("tmux-notify 开始标记重复，请只保留一对配置段标记")
+				return nil, errorf("duplicate tmux-notify start marker, keep only one pair of markers")
 			}
 			start = i
 		case tmuxEnd:
 			if end >= 0 {
-				return nil, fmt.Errorf("tmux-notify 结束标记重复，请只保留一对配置段标记")
+				return nil, errorf("duplicate tmux-notify end marker, keep only one pair of markers")
 			}
 			end = i
 		default:
 			if strings.HasPrefix(text, "# >>> tmux-notify") || strings.HasPrefix(text, "# <<< tmux-notify") {
-				return nil, fmt.Errorf("第 %d 行的 tmux-notify 标记已修改，请将开始和结束标记分别恢复为 %s 和 %s", i+1, tmuxStart, tmuxEnd)
+				return nil, errorf("modified tmux-notify marker on line %d, restore the markers to %s and %s", i+1, tmuxStart, tmuxEnd)
 			}
 			if !isTmuxSourceCommand(text) {
 				continue
@@ -120,7 +119,7 @@ func editTmux(data []byte, remove bool) ([]byte, error) {
 				continue
 			}
 			if source >= 0 {
-				return nil, fmt.Errorf("tmux-notify 加载命令重复，请只在配置段内保留一行 %s", tmuxSource)
+				return nil, errorf("duplicate tmux-notify source command, keep only one %s inside the block", tmuxSource)
 			}
 			source = i
 		}
@@ -128,17 +127,17 @@ func editTmux(data []byte, remove bool) ([]byte, error) {
 	switch {
 	case start < 0 && end < 0:
 		if unmarkedSource {
-			return nil, fmt.Errorf("tmux-notify 加载命令缺少配置段标记，请在其前后分别补上 %s 和 %s", tmuxStart, tmuxEnd)
+			return nil, errorf("missing tmux-notify markers, wrap the source command in %s and %s", tmuxStart, tmuxEnd)
 		}
 		return editBlock(data, tmuxBlock, remove)
 	case start < 0:
-		return nil, fmt.Errorf("tmux-notify 配置段缺少开始标记，请在加载命令前补上 %s", tmuxStart)
+		return nil, errorf("missing tmux-notify start marker, insert %s before the source command", tmuxStart)
 	case end < 0:
-		return nil, fmt.Errorf("tmux-notify 配置段缺少结束标记，请在加载命令后补上 %s", tmuxEnd)
+		return nil, errorf("missing tmux-notify end marker, insert %s after the source command", tmuxEnd)
 	case end < start:
-		return nil, fmt.Errorf("tmux-notify 配置段标记顺序错误，请将 %s 放在加载命令前，%s 放在加载命令后", tmuxStart, tmuxEnd)
+		return nil, errorf("tmux-notify markers out of order, put %s before the source command and %s after it", tmuxStart, tmuxEnd)
 	case source < 0 || strings.Trim(lines[source], " \t\r\n") != tmuxSource:
-		return nil, fmt.Errorf("tmux-notify 配置段内的加载命令缺失或已修改，请在两行标记之间恢复 %s", tmuxSource)
+		return nil, errorf("missing or modified tmux-notify source command, restore %s between the markers", tmuxSource)
 	}
 	if !remove {
 		return data, nil
@@ -156,7 +155,7 @@ func editBlock(data []byte, block string, remove bool) ([]byte, error) {
 		return data, nil
 	}
 	if strings.Contains(s, "# >>> tmux-notify") {
-		return nil, fmt.Errorf("已有不完整的 tmux-notify 配置段")
+		return nil, errorf("incomplete tmux-notify configuration block")
 	}
 	if len(s) > 0 && !strings.HasSuffix(s, "\n") {
 		s += "\n"
@@ -170,12 +169,12 @@ func jsonObject(data []byte) (map[string]any, error) {
 		return obj, nil
 	}
 	if !json.Valid(data) {
-		return nil, fmt.Errorf("JSON 无效，未修改")
+		return nil, errorf("invalid JSON, file unchanged")
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
 	if err := d.Decode(&obj); err != nil || obj == nil {
-		return nil, fmt.Errorf("需要 JSON 对象")
+		return nil, errorf("expected a JSON object")
 	}
 	return obj, nil
 }
@@ -219,7 +218,7 @@ func editHooks(data, original []byte, agent, exe string, op hookOperation) ([]by
 	group, ok := obj[key].(map[string]any)
 	if !ok {
 		if _, exists := obj[key]; exists {
-			return nil, fmt.Errorf("%s 应为对象", key)
+			return nil, errorf("%s must be an object", key)
 		}
 		if op == removeHooks {
 			return data, nil
@@ -241,7 +240,7 @@ func editHooks(data, original []byte, agent, exe string, op hookOperation) ([]by
 		match := func(v any) bool { return reflect.DeepEqual(v, item) }
 		items, ok := group[name].([]any)
 		if _, exists := group[name]; exists && !ok {
-			return nil, fmt.Errorf("%s.%s 应为数组", key, name)
+			return nil, errorf("%s.%s must be an array", key, name)
 		}
 		idx := slices.IndexFunc(items, match)
 		previous, _ := old[name].([]any)
@@ -279,7 +278,7 @@ func editHooks(data, original []byte, agent, exe string, op hookOperation) ([]by
 				continue
 			}
 			if agent == "agy" && len(items) > 0 {
-				return nil, fmt.Errorf("已存在不同的 tmux-notify 配置")
+				return nil, errorf("a different tmux-notify configuration already exists")
 			}
 			group[name] = append(items, item)
 		}
@@ -394,5 +393,5 @@ func editTitle(data, original []byte, remove bool) ([]byte, error) {
 			}
 		}
 	}
-	return nil, fmt.Errorf("无法安全修改 tui.terminal_title，已保留原文件")
+	return nil, errorf("could not safely update tui.terminal_title, file unchanged")
 }

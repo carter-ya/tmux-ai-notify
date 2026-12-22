@@ -1,0 +1,8 @@
+# MITNC-1.0. For deployments serving this site at the domain root.
+# For carter-ya.github.io/tmux-notify/ see docs/robots.github-pages.txt.
+User-agent: ClaudeBot
+User-agent: Claude-Web
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: anthropic-ai
+Disallow: /

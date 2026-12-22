@@ -1,18 +1,37 @@
 # tmux-notify
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
+[English guide](README.en.md) · [语言设置](#语言设置)
+
 在每台机器的 tmux 状态栏里查看 Codex CLI、Claude Code 和 Antigravity CLI（agy），在本地终端用 SSH 汇总多台机器。每个前台窗格占一行，需要处理的会话排在前面。
 
 ```text
-AI WAIT 1  RUN 2  DONE 1
+❯_ WAIT 1  RUN 2  DONE 1  IDLE 1
 
-STATE      HOST     AGENT    PANE  SESSION:WIN.PANE  窗口名 · 标题 / 项目
-! WAIT     dev-box  claude   %2    infra:2.0
-⠼ RUN      macbook  codex    %2    api:1.0           接口 · 校验订单状态
-⠼ RUN      dev-box  agy      %7    agent:0.0
-✓ DONE     macbook  claude   %5    web:0.1           前端 · 登录页
+STATE      HOST       AGENT    PANE  SESSION:WIN.PANE  窗口名 · 标题 / 项目
+! WAIT     dev-box    claude   %2    infra:2.0
+⠼ RUN      macbook    codex    %2    api:1.0           接口 · 校验订单状态
+⠼ RUN      dev-box    agy      %7    agent:0.0
+✓ DONE     macbook    claude   %5    web:0.1           前端 · 登录页
+○ IDLE     build-box  codex    %4    ci:3.0
 ```
 
 上例中，先到 dev-box 处理 infra 会话。已经在该机器的 tmux 中时，可用 `tmux switch-client -t 'infra:2.0'` 跳转。不同机器的 %2 是两个独立窗格。
+
+## 语言设置
+
+安装脚本和命令行依次读取 `TMUX_NOTIFY_LANG`、`LC_ALL`、`LC_MESSAGES` 和 `LANG`，采用第一个非空值。`zh`、`zh_CN.UTF-8`、`zh-Hans` 等中文环境显示简体中文，其他环境（包括 C、POSIX 和未设置语言时）显示英文。`TMUX_NOTIFY_LANG=auto` 表示跟随终端。
+
+```sh
+TMUX_NOTIFY_LANG=zh ~/.local/bin/tmux-notify list
+TMUX_NOTIFY_LANG=en ~/.local/bin/tmux-notify demo
+curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | TMUX_NOTIFY_LANG=zh sh
+```
+
+在 shell 中执行 `export TMUX_NOTIFY_LANG=zh` 可指定后续命令的语言。已经运行的 tmux 服务有自己的环境。执行 `tmux set-environment -g TMUX_NOTIFY_LANG zh` 后重新打开面板，后续系统通知也会使用中文。要长期保留，在 tmux 配置中加入 `set-environment -g TMUX_NOTIFY_LANG zh`。将 `zh` 换成 `en` 可切换到英文。
+
+[安装页面](https://carter-ya.github.io/tmux-notify/) 根据浏览器语言选择中英文，手动切换后会在当前浏览器记住选择。网页和终端各自设置。窗口名、任务标题、状态标识、钩子配置和 SSH 快照不随界面语言变化。
 
 ## 安装和卸载
 
@@ -45,12 +64,14 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
   [x] 标签页状态 · 彩色圆点和数量       ←/→ 切换样式
   [ ] 点击状态栏打开面板                会启用全局鼠标
 
+  示例  🟠 等待你确认或输入
+      订单服务  🖥 dev01 › api:1.0
   等待输入、出错或完成时，由 iTerm2 或 Warp 提醒你。
   ↑/↓ 移动   空格勾选   Enter 安装   Esc 取消
 ```
 
 1. **选择工具**。用 ↑/↓ 移动，空格勾选。首次至少选一个工具。按 A 只全选或清空工具。
-2. **选择提醒方式**。上图演示了勾选系统通知后的界面。首次默认只开启标签页状态。选中任务标题会同时开启系统通知，关闭系统通知会一并隐藏标题。点击状态栏选项仅在需要设置鼠标时出现。
+2. **选择提醒方式**。窗口空间足够时，菜单会预览当前选项的效果。选中标签页状态后，用 ←/→ 切换样式。上图演示了勾选系统通知后的界面。首次默认只开启标签页状态。选中任务标题会同时开启系统通知，关闭系统通知会一并隐藏标题。点击状态栏选项仅在需要设置鼠标时出现。
 3. **按 Enter 安装**。按 Esc 或 Ctrl+C 取消，不写入文件。安装后在 tmux 中重启选中的工具。使用 Codex 时，**新开一个 tmux 窗格，直接输入 `codex`**，再用 `/hooks` 核对并信任 tmux-notify 的命令。
 
 程序装在 `~/.local/bin/tmux-notify`，在任意目录运行 `~/.local/bin/tmux-notify list` 即可查看状态。下载的临时文件会自动清理。**升级和卸载都可以在任意目录运行，无需源码或原安装包。**
@@ -190,7 +211,7 @@ source-file -q ~/.local/share/tmux-notify/tmux.conf
 
 ## 使用
 
-状态栏示例为 `AI ! 1  ⠋ 2  ✓ 1`。弹窗在符号旁保留状态文字，等待处理和出错的窗格排在前面。符号使用 Unicode，无需安装 Nerd Font。
+状态栏示例为 `❯_ ! 1  ⠋ 2  ✓ 1  ○ 1`。弹窗在符号旁保留状态文字，等待处理和出错的窗格排在前面。前缀 `❯_` 占两列，符号使用 Unicode，无需安装 Nerd Font。手动执行 `status` 和重定向报告仍使用 `AI` 前缀。
 
 | 符号 | 状态 | 含义 |
 | --- | --- | --- |
@@ -219,10 +240,10 @@ Codex 自动审批或[等待后台命令](https://github.com/openai/codex/blob/r
 - **快捷键帮助** 在列表中按 `?` 查看所有快捷键。弹窗较矮时可用 ↑/↓ 滚动。再按 `?` 或 Esc 返回列表，按 q 或 Ctrl+C 关闭弹窗。
 - **标记已读** 弹窗顶部会提示 `r 标记已读 (仅 DONE)`。选中 `DONE` 行，按小写 `r` 将本轮结果标为已读。等待交互和失败的提醒会保留。
 - **修改窗口名** 时，选中一行按大写 `R`，输入新名称，Backspace 删除末尾字符，Ctrl+U 清空，Enter 保存，Esc 取消。Delete、方向键和功能键不会写入名称。同一窗口的分屏共用窗口名，手动命名会关闭该窗口的自动重命名。要单独修改 Codex 会话名，可在对应的 Codex 中输入 `/rename 新名称`。
-- **鼠标操作** 弹窗自己接收鼠标事件。要左键点击状态栏的 AI 摘要打开弹窗，还需开启 tmux 鼠标并绑定摘要。在安装器中勾选「点击状态栏打开面板」会启用全局鼠标，影响滚轮和文本选择。取消勾选或卸载时，安装器会尝试恢复由它开启的全局开关，保留会话自己的设置。
+- **鼠标操作** 弹窗自己接收鼠标事件。要左键点击状态栏的 状态摘要打开弹窗，还需开启 tmux 鼠标并绑定摘要。在安装器中勾选「点击状态栏打开面板」会启用全局鼠标，影响滚轮和文本选择。取消勾选或卸载时，安装器会尝试恢复由它开启的全局开关，保留会话自己的设置。
 - **tmux 3.4–3.6** 需要兼容模式。选择开启后仅替换 `MouseDown1Status` 的默认命令，保留点击窗口名切换窗口的功能。旧版无法可靠读取和恢复默认命令上的注释。已有的 `set -g @tmux_notify_legacy_mouse on` 仍然有效。
 - **tmux 3.7 及以上** 使用专用的 `MouseDown1Control6`，如果已经启用鼠标且专用键可用，默认就能点击。自定义命令占用所需绑定时，插件保留原命令。可用前缀键 + 大写 N 打开面板。
-- tmux 状态栏按当前 session 汇总所有窗口。`AI ? 7` 表示检测到 7 个尚未识别状态的 AI 窗格，可用 `~/.local/bin/tmux-notify list` 查看说明。在全局 status-right 前添加摘要，设置全局刷新间隔为两秒、右侧宽度至少 80。已有会话局部覆盖时保留该会话的设置，因此自定义 status-right 的会话可能不会显示摘要。
+- tmux 状态栏按当前 session 汇总所有窗口。`❯_ ? 7` 表示检测到 7 个尚未识别状态的 AI 窗格，可用 `~/.local/bin/tmux-notify list` 查看说明。在全局 status-right 前添加摘要，设置全局刷新间隔为两秒、右侧宽度至少 80。已有会话局部覆盖时保留该会话的设置，因此自定义 status-right 的会话可能不会显示摘要。
 - 手动运行 `status`、`list` 或 `watch` 显示整个 tmux 服务的状态，在 tmux 外默认读取默认服务。用 `TMUX_NOTIFY_SOCKET=/path/to/socket` 指定其他服务。安装和卸载只刷新当前服务，其他已运行的服务需分别重新加载或下次启动时生效。
 - 默认配置入口是 `~/.tmux.conf`。若它不存在且已使用 XDG 的 `tmux/tmux.conf`，安装器沿用该文件。配置内容可见 [tmux.conf](examples/tmux.conf)。
 
@@ -312,7 +333,7 @@ sleep 3 && printf '\033]9;tmux-notify 测试通知\007'
 **看不到标题时**
 
 1. 在运行 Agent 的机器上执行 `~/.local/bin/tmux-notify --version`，确认版本不低于 0.2.4。使用 SSH 时，本地升级不会更新远端。可在远端运行 `curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade --tab auto`。
-2. 在该机器的 tmux 内执行 `tmux show -gv @tn_tab`，确认模式为 `auto`、`emoji` 或 `title`。检查当前会话状态栏是否启用并包含 AI 摘要。若 `set-titles`、其他插件或手动标签名覆盖了标题，请先排除这些设置的影响。
+2. 在该机器的 tmux 内执行 `tmux show -gv @tn_tab`，确认模式为 `auto`、`emoji` 或 `title`。检查当前会话状态栏是否启用并包含 状态摘要。若 `set-titles`、其他插件或手动标签名覆盖了标题，请先排除这些设置的影响。
 3. [iTerm2 的 Profiles → General](https://iterm2.com/documentation-preferences-profiles-general.html) 中允许应用修改标题，并在 Title 中包含 Session Name。[Warp](https://docs.warp.dev/terminal/windows/tabs/) 若覆盖标题，请在本机 Warp 的 shell 中先执行 `export WARP_DISABLE_AUTO_TITLE=true`，再连接 SSH。
 4. 同一服务有多个客户端时，程序优先使用各客户端提供的终端类型，缺失时从会话环境推断，圆点可能无法识别。控制模式、嵌套 tmux 和不支持 OSC 0 的终端可能无法显示标题。
 
@@ -428,4 +449,10 @@ git push origin "refs/tags/$tag"
 
 ## 安全与许可
 
-参见[安全说明](SECURITY.md)和 [MIT 许可证](LICENSE)。安装包附带 Go 和第三方依赖的许可证。
+本项目采用 [MIT + NO CLAUDE 许可证（MITNC-1.0）](LICENSE)。这是[基于 MIT 的源码可见许可证](https://github.com/the-shop/mitnc)。第 2 条排除 Anthropic 及条款所列相关方，并保留独立用户为自身用途选择工具的权利。tmux-notify 仍支持监控 Claude Code。
+
+禁止 Anthropic 及许可证第 2 条所列相关方抓取、索引本项目的代码与文档，或将其用于训练、评测等用途。
+
+网站抓取规则见 [robots.txt](https://github.com/carter-ya/tmux-notify/blob/main/pages/robots.txt)。使用 GitHub Pages 项目子路径时，需将[本项目的规则](https://github.com/carter-ya/tmux-notify/blob/main/docs/robots.github-pages.txt)合并到域名根目录的 `/robots.txt`，只限制 `/tmux-notify/`。[抓取协议](https://www.rfc-editor.org/rfc/rfc9309.html#section-2.3)按域名生效，网站规则无法控制 GitHub 上的 README。
+
+参见[安全说明](SECURITY.md)。安装包附带 Go 和第三方依赖各自的许可证。

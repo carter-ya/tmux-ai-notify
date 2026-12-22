@@ -15,9 +15,9 @@ import (
 )
 
 var desktopLabels = map[string]struct{ icon, text string }{
-	"wait":  {"🟠", "等待你确认或输入"},
-	"error": {"🔴", "任务执行失败"},
-	"done":  {"🟢", "任务已完成"},
+	"wait":  {"🟠", "Waiting for confirmation or input"},
+	"error": {"🔴", "Task failed"},
+	"done":  {"🟢", "Task complete"},
 }
 
 var desktopAgents = map[string]string{"codex": "Codex", "claude": "Claude Code", "agy": "Antigravity"}
@@ -152,9 +152,9 @@ func (a desktopAlert) sequence(ctx context.Context, host, terminal string, local
 	}
 	p := a.pane
 	label := desktopLabels[p.State]
-	title := label.icon + " " + desktopAgents[p.Agent] + " · " + label.text
+	title := label.icon + " " + desktopAgents[p.Agent] + " · " + tr(label.text)
 	if a.count > 1 {
-		title += fmt.Sprintf("（共 %d 条）", a.count)
+		title += fmt.Sprintf(tr(" (%d total)"), a.count)
 	}
 	var detail string
 	if local {

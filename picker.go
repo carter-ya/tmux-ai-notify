@@ -128,7 +128,7 @@ func runPicker(ctx context.Context, fd int, out io.Writer, available, installed 
 			if menu != nil {
 				if len(selected) == 0 && len(installed) == 0 {
 					cursor = 0
-					hint = "请先勾选至少一个工具，或按 Esc 取消。"
+					hint = tr("Select an agent or press Esc to cancel.")
 					continue
 				}
 				menu.confirmed = true
@@ -140,7 +140,7 @@ func runPicker(ctx context.Context, fd int, out io.Writer, available, installed 
 				checked = previous
 			}
 			rejected = true
-			hint = "按 ↑/↓ 继续，Esc 取消"
+			hint = tr("Press ↑/↓ to continue or Esc to cancel")
 		}
 	}
 }

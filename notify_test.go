@@ -492,6 +492,7 @@ esac`
 }
 
 func TestHookSizeLimit(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "en")
 	isolated(t)
 	const id = "11111111-1111-7111-8111-111110000000"
 	const event = `{"hook_event_name":"Stop","session_id":"` + id + `"}`
@@ -508,6 +509,7 @@ func TestHookSizeLimit(t *testing.T) {
 }
 
 func TestSnapshotSizeLimit(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "en")
 	dir := isolated(t)
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/sh\ncat \"$HOME/response\"\n"), 0700); err != nil {

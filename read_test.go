@@ -80,6 +80,7 @@ func TestViewProgressSessionInterval(t *testing.T) {
 }
 
 func TestReadReceipts(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	ctx, call := configServer(t)
 	call("source-file", "examples/tmux.conf")
 	call("source-file", "examples/tmux.conf")
@@ -201,6 +202,7 @@ func TestReadFocusSettings(t *testing.T) {
 }
 
 func TestLocalHookShadowsAutoRead(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	ctx, call := configServer(t)
 	if call("display-message", "-p", tmuxWithPopupFocus) != "1" {
 		t.Skip("requires popup focus reporting")

@@ -117,7 +117,7 @@ func nativeVersion(agent string) string {
 
 func hook(agent string, input io.Reader) error {
 	if events[agent] == nil {
-		return fmt.Errorf("unknown agent %q", agent)
+		return errorf("unknown agent %q", agent)
 	}
 	id := os.Getenv("TMUX_PANE")
 	if agent != "codex" && (!paneID.MatchString(id) || os.Getenv("TMUX") == "") {
@@ -129,7 +129,7 @@ func hook(agent string, input io.Reader) error {
 	decoder := json.NewDecoder(limited)
 	err := decoder.Decode(&h)
 	if decoder.InputOffset() > maxHookBytes || (err != nil && limited.N == 0) {
-		return fmt.Errorf("hook event exceeds %d bytes", maxHookBytes)
+		return errorf("hook event exceeds %d bytes", maxHookBytes)
 	}
 	if err != nil {
 		return err
@@ -181,7 +181,7 @@ func hook(agent string, input io.Reader) error {
 // Print a mergeable fragment. The agent's existing configuration is never edited.
 func hookConfig(agent string, out io.Writer) error {
 	if events[agent] == nil {
-		return fmt.Errorf("unknown agent %q", agent)
+		return errorf("unknown agent %q", agent)
 	}
 	exe, err := os.Executable()
 	if err != nil {
