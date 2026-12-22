@@ -68,48 +68,54 @@ func parsePanes(raw string) []Pane {
 	panes := []Pane{}
 	seen := make(map[string]bool)
 	for _, line := range strings.Split(raw, "\n") {
-		f := strings.SplitN(line, "\t", 7)
-		if len(f) != 7 || !paneID.MatchString(f[0]) || f[1] != "0" || seen[f[0]] {
-			continue
-		}
-		p := Pane{ID: f[0], Window: f[4], Session: f[5]}
-		cmd := strings.TrimPrefix(filepath.Base(f[2]), "-")
-		title, read, _ := strings.Cut(f[6], "\t")
-		if cmd == "codex" {
-			p.Agent = "codex"
-			p.State, p.completion = codexCompletion(title)
-			if f[3] == "plan" || p.State == "run" && codexMCPActive(f[3]) {
-				p.State, p.completion = "wait", ""
-			}
-		} else {
-			agent, value, _ := strings.Cut(f[3], ":")
-			state, command, _ := strings.Cut(value, ":")
-			command, _, _ = strings.Cut(command, ":")
-			// Also verify the recorded identity when reading options created by
-			// older hooks, which could claim an unrelated foreground program.
-			if agent != "codex" && events[agent] != nil && validState(state) && command == f[2] &&
-				agentCommand(agent, cmd) {
-				p.Agent, p.State = agent, state
-				if state == "done" {
-					p.completion = digest([]byte(f[3]))
-				}
-			}
-			if events[cmd] != nil && p.Agent != cmd {
-				p.Agent, p.State = cmd, "unknown"
-			}
-		}
-		if p.State == "done" {
-			p.receipt = read
-			if read != "" && read == p.completion {
-				p.State = "idle"
-			}
-		}
-		if p.Agent != "" {
+		p, _ := parsePane(line)
+		if p.Agent != "" && !seen[p.ID] {
 			seen[p.ID] = true
 			panes = append(panes, p)
 		}
 	}
 	return panes
+}
+
+// Keep the normalized title available for doctor without including it in snapshots.
+func parsePane(line string) (Pane, string) {
+	f := strings.SplitN(line, "\t", 7)
+	if len(f) != 7 || !paneID.MatchString(f[0]) || f[1] != "0" {
+		return Pane{}, ""
+	}
+	p := Pane{ID: f[0], Window: f[4], Session: f[5]}
+	cmd := strings.TrimPrefix(filepath.Base(f[2]), "-")
+	title, read, _ := strings.Cut(f[6], "\t")
+	if cmd == "codex" {
+		p.Agent = "codex"
+		p.State, p.completion = codexCompletion(title)
+		if f[3] == "plan" || p.State == "run" && codexMCPActive(f[3]) {
+			p.State, p.completion = "wait", ""
+		}
+	} else {
+		agent, value, _ := strings.Cut(f[3], ":")
+		state, command, _ := strings.Cut(value, ":")
+		command, _, _ = strings.Cut(command, ":")
+		// Also verify the recorded identity when reading options created by
+		// older hooks, which could claim an unrelated foreground program.
+		if agent != "codex" && events[agent] != nil && validState(state) && command == f[2] &&
+			agentCommand(agent, cmd) {
+			p.Agent, p.State = agent, state
+			if state == "done" {
+				p.completion = digest([]byte(f[3]))
+			}
+		}
+		if events[cmd] != nil && p.Agent != cmd {
+			p.Agent, p.State = cmd, "unknown"
+		}
+	}
+	if p.State == "done" {
+		p.receipt = read
+		if read != "" && read == p.completion {
+			p.State = "idle"
+		}
+	}
+	return p, title
 }
 
 func local(ctx context.Context) (Snapshot, error) {
@@ -155,7 +161,15 @@ const paneFormat = "#{pane_id}\t#{pane_dead}\t#{pane_current_command}\t" + paneS
 	paneStatusTitle + "\t#{@tn_read}"
 
 func localSession(ctx context.Context, session string) (Snapshot, error) {
-	args := []string{"list-panes", "-F", paneFormat}
+	raw, err := localPaneData(ctx, session, paneFormat)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	return activeSnapshot(string(raw)), nil
+}
+
+func localPaneData(ctx context.Context, session, format string) ([]byte, error) {
+	args := []string{"list-panes", "-F", format}
 	if session == "" {
 		args = append(args, "-a")
 	} else {
@@ -168,13 +182,13 @@ func localSession(ctx context.Context, session string) (Snapshot, error) {
 			msg := strings.TrimSpace(string(exit.Stderr))
 			if strings.Contains(msg, "no server running") || strings.Contains(msg, "no sessions") ||
 				(strings.Contains(msg, "error connecting to") && strings.Contains(msg, "No such file or directory")) {
-				return Snapshot{Panes: []Pane{}}, nil
+				return nil, nil
 			}
-			return Snapshot{}, fmt.Errorf("tmux: %s", msg)
+			return nil, fmt.Errorf("tmux: %s", msg)
 		}
-		return Snapshot{}, err
+		return nil, err
 	}
-	return activeSnapshot(string(raw)), nil
+	return raw, nil
 }
 
 func activeSnapshot(raw string) Snapshot {

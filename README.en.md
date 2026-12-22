@@ -67,6 +67,27 @@ If the panel shows UNKNOWN, restart the agent and check that its hooks loaded. W
 command codex -c 'tui.terminal_title=["spinner","status","thread-id"]'
 ```
 
+### Custom Codex launchers
+
+After installing the Codex integration, register each wrapper with the `CODEX_HOME` it already uses. Omit `--home` for the primary home. Use a single command name and avoid Bash and Zsh reserved words such as `if` or `do`. The launcher must forward `-c` arguments and run `codex` in the foreground.
+
+```sh
+tmux-notify codex add qwen-codex --home ~/.local/share/codex-qwen --dry-run
+tmux-notify codex add qwen-codex --home ~/.local/share/codex-qwen
+tmux-notify codex list
+tmux-notify doctor
+```
+
+Open a **new tmux pane**, check `type qwen-codex`, start `qwen-codex` and review the commands in `/hooks`. Existing shell aliases and functions take precedence.
+
+`tmux-notify doctor` lists panes with title issues first, showing each tmux location, pane ID, state and title check. Run the suggested command inside tmux to jump to the first affected pane. When using `TMUX_NOTIFY_SOCKET`, run the displayed `tmux -S …` command from a client connected to that server. Window and project names appear only in interactive terminals. Diagnostics omit conversation titles and thread IDs.
+
+The configuration section checks startup files and configured hook commands. It cannot verify hook trust or the aliases active in an existing shell.
+
+Registration leaves your environment and model settings alone. Launchers pointing to the same directory share one set of hooks and a session index. Registration stops before writing if another integration already manages the target file. Local task names use unique matches across registered indexes. On a read error, `watch` falls back to project names and retries on the next refresh.
+
+Use `tmux-notify codex remove qwen-codex` to unregister a launcher before changing its home. Add `--dry-run` to preview removal. The last removal cleans up managed hooks in an additional home. Upgrades and uninstallation include registered launchers.
+
 ## Alerts and settings
 
 ```sh

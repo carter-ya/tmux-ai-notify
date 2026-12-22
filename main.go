@@ -29,6 +29,10 @@ const usage = `tmux-notify — monitor foreground AI agents in tmux
   tmux-notify install --upgrade [--desktop on|title|off] [--dry-run]  Update existing integrations only
   tmux-notify --version                         Show the program version
   tmux-notify uninstall
+  tmux-notify codex add NAME [--home DIR] [--dry-run]  Register a Codex launcher
+  tmux-notify codex remove NAME [--dry-run]       Unregister a launcher
+  tmux-notify codex list                          List launchers and Codex homes
+  tmux-notify doctor                              Check Codex aliases, hooks and pane titles
   tmux-notify list [ssh-host ...]                 Show a local or multi-host report
   tmux-notify watch [-notify | -notify-title] [-title] [-tab dot|color|emoji] [-interval 3s] [ssh-host ...]
   tmux-notify status                              Local tmux status line
@@ -73,6 +77,13 @@ func run(ctx context.Context, args []string) error {
 		return nil
 	case "install", "uninstall":
 		return setup(ctx, args)
+	case "codex":
+		return codexCommand(ctx, args[1:])
+	case "doctor":
+		if len(args) != 1 {
+			return errorf("unexpected arguments %q", args[1:])
+		}
+		return doctor(ctx, os.Stdout)
 	case "choose":
 		// tmux sends SIGHUP when it closes the popup from outside.
 		ctx, stop := signal.NotifyContext(ctx, syscall.SIGHUP)

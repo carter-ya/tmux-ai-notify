@@ -1,6 +1,42 @@
 package main
 
 var chinese = map[string]string{
+	"From a client on the checked tmux server, jump to %s with  tmux -S %s switch-client -t %s\n": "请在对应 tmux 服务的客户端中跳转到 %s  →  tmux -S %s switch-client -t %s\n",
+	"managed files %q and %q refer to the same path":                                              "受管文件 %q 和 %q 指向同一路径",
+	"invalid Codex home %q, use an absolute directory":                                            "无效的 Codex 目录 %q，请使用绝对路径",
+	"existing shell block for %s, check the startup file":                                         "已有 %s 的配置块，请检查 shell 启动文件",
+	"use codex add NAME [--home DIR], codex remove NAME or codex list":                            "请使用 codex add NAME [--home DIR]、codex remove NAME 或 codex list",
+	"run tmux-notify install --agents codex first":                                                "请先执行 tmux-notify install --agents codex",
+	"invalid Codex launcher name %q":                                                              "无效的 Codex 启动器名称 %q",
+	"Codex home used by this launcher":                                                            "启动器使用的 Codex 配置目录",
+	"unknown Codex launcher %q":                                                                   "未注册的 Codex 启动器 %q",
+	"remove %s before changing its Codex home":                                                    "请先移除 %s 再修改其 Codex 配置目录",
+	"automatic launcher aliases require Bash or Zsh":                                              "自动配置启动器别名需要 Bash 或 Zsh",
+	"Removed %s. Open a new pane to refresh aliases.\n":                                           "已移除 %s。请新开窗格刷新别名。\n",
+	"Run %s in a new tmux pane and review the tmux-notify commands in /hooks.\n":                  "请在新 tmux 窗格中运行 %s，并在 /hooks 中审核 tmux-notify 命令。\n",
+	"invalid Codex launcher record for %q":                                                        "Codex 启动器 %q 的记录无效",
+	"Codex integration is not installed.":                                                         "尚未安装 Codex 集成。",
+	"  ! Command missing from PATH":                                                               "  ! PATH 中找不到该命令",
+	"  ! Automatic aliases require Bash or Zsh":                                                   "  ! 自动配置别名需要 Bash 或 Zsh",
+	"  ! Alias block missing or modified in %s\n":                                                 "  ! 别名配置块缺失或已修改，文件为 %s\n",
+	"  ✓ Alias block in %s\n":                                                                     "  ✓ 别名配置块位于 %s\n",
+	"! Missing or unreadable hooks in %s (%s)\n":                                                  "! %s 中的钩子缺失或无法读取（%s）\n",
+	"✓ All Codex hook commands present in %s\n":                                                   "✓ %s 中的 Codex 钩子命令齐全\n",
+	"Check aliases with type in a new tmux pane and verify trust in /hooks.":                      "请在新 tmux 窗格中用 type 检查别名，并在 /hooks 中确认信任状态。",
+	"Codex configuration":                                                                         "Codex 配置",
+	"No status or thread ID":                                                                      "缺少状态和线程 ID",
+	"Unrecognized status":                                                                         "状态无法识别",
+	"Missing thread ID":                                                                           "缺少线程 ID",
+	"Session:Win.Pane":                                                                            "会话:窗口.窗格",
+	"State":                                                                                       "状态",
+	"Title check":                                                                                 "标题检查",
+	"Codex panes %d  ·  Title issues %d":                                                          "Codex 窗格 %d 个  ·  标题异常 %d 个",
+	"Window · Project":                                                                            "窗口名 · 项目",
+	"OK":                                                                                          "正常",
+	"Jump to %s from tmux with  tmux switch-client -t %s\n":                                       "在 tmux 中跳转到 %s  →  tmux switch-client -t %s\n",
+	"Start the launcher in a new pane. If the title still fails, check that it forwards -c tui.terminal_title.": "请在新窗格重新运行原命令。若仍异常，请检查启动器是否透传 -c tui.terminal_title。",
+	"No foreground Codex panes found.": "未发现前台运行 Codex 的窗格。",
+
 	usage:                                         usageZH,
 	"expected a tmux client tty":                  "需要指定 tmux 客户端的终端设备",
 	"list tmux clients: %w":                       "无法列出 tmux 客户端：%w",
@@ -58,7 +94,7 @@ var chinese = map[string]string{
 	"no agent panes": "没有 AI 窗格",
 	"\n? means the agent was detected but its state is UNKNOWN.\n":                                        "\n? 表示已检测到工具，但暂时无法判断状态（UNKNOWN）。\n",
 	"If the agent was running before installation, restart it in its pane. You can leave tmux running.\n": "若工具在安装前就已运行，先重启对应窗格里的工具，无需重启 tmux。\n",
-	"For Codex, check /hooks and look for the state and thread ID in the pane title.\n":                   "Codex 请检查 /hooks 和窗格标题中的状态与线程 ID。\n",
+	"For Codex, run tmux-notify doctor to check titles and hook files, then verify trust in /hooks.\n":    "Codex 请运行 tmux-notify doctor 检查标题和钩子文件，再在 /hooks 中确认信任状态。\n",
 	"For Claude Code or Antigravity, check that the hooks are loaded and try another action.\n":           "Claude Code 或 Antigravity 请检查通知钩子是否已加载，再观察下一次操作。\n",
 
 	"Waiting for confirmation or input": "等待你确认或输入",
@@ -265,6 +301,10 @@ const usageZH = `tmux-notify — 在 tmux 中监控前台 AI 工具
   tmux-notify install --upgrade [--desktop on|title|off] [--dry-run]  仅升级已接入的工具
   tmux-notify --version                           查看版本
   tmux-notify uninstall                           卸载
+  tmux-notify codex add NAME [--home DIR] [--dry-run]  注册 Codex 启动器
+  tmux-notify codex remove NAME [--dry-run]       移除启动器
+  tmux-notify codex list                          列出启动器和配置目录
+  tmux-notify doctor                              检查 Codex 别名、钩子和窗格标题
   tmux-notify list [ssh-host ...]                 查看本机或多台机器的状态
   tmux-notify watch [-notify | -notify-title] [-title] [-tab dot|color|emoji] [-interval 3s] [ssh-host ...]
   tmux-notify status                              显示本机 tmux 状态栏摘要

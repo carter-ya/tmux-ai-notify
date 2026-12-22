@@ -99,7 +99,8 @@ type manifest struct {
 	Desktop    string `json:",omitempty"`
 	Agents     []string
 	Files      map[string]ownedFile
-	Integrity  string `json:",omitempty"`
+	Launchers  map[string]string `json:",omitempty"`
+	Integrity  string            `json:",omitempty"`
 }
 
 type change struct {
@@ -301,7 +302,11 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 	if !owned {
 		record = ownedFile{Path: path, Original: c.old, Existed: c.old != nil}
 	}
-	switch kind {
+	target := kind
+	if strings.HasPrefix(kind, "codex:") {
+		target = "codex"
+	}
+	switch target {
 	case "binary", "snippet", "agents":
 		if remove {
 			return c, errorf("%s was modified and left untouched, move it aside before uninstalling", path)
@@ -356,6 +361,14 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 				record.Digest = digest(applied)
 			}
 		}
+		if err == nil && (!owned || remove) {
+			for _, name := range launcherNames(m.Launchers) {
+				c.next, err = editLauncher(c.next, kind, name, remove)
+				if err != nil {
+					break
+				}
+			}
+		}
 	case "title":
 		// Only older installations own a global Codex title. New installs
 		// pass the override at launch and never read the user's config.toml.
@@ -365,7 +378,7 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 		if remove {
 			op = removeHooks
 		}
-		c.next, err = editHooks(c.old, record.Original, kind, exe, op)
+		c.next, err = editHooks(c.old, record.Original, target, exe, op)
 	default:
 		return c, errorf("unknown installation entry %s", kind)
 	}
@@ -377,11 +390,45 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 		if !owned || record.Digest == digest(c.old) || kind == "binary" || kind == "snippet" || kind == "agents" {
 			record.Digest = digest(c.next)
 		}
-		if owned || !same(c.old, c.next) || kind == "binary" || kind == "snippet" || kind == "agents" {
+		if owned || target == "codex" || !same(c.old, c.next) || kind == "binary" || kind == "snippet" || kind == "agents" {
 			m.Files[kind] = record
 		}
 	}
 	return c, nil
+}
+
+func loadInstallation(home string, paths map[string]string, remove bool) (manifest, change, error) {
+	state, err := readChange(filepath.Join(shareDir(home), "install.json"))
+	if err != nil {
+		return manifest{}, state, err
+	}
+	m := manifest{Version: 2, Tab: defaultTabMode, Files: map[string]ownedFile{}}
+	if state.old != nil {
+		m = manifest{}
+		if err := json.Unmarshal(state.old, &m); err != nil {
+			return manifest{}, state, errorf("invalid installation record %s, restore the original record (%w)", state.path, err)
+		}
+		// A new ~/.tmux.conf can shadow the original XDG config. Uninstall
+		// may still clean that known path without touching the new file.
+		if remove && m.Files["tmux"].Path == paths["tmuxAlt"] {
+			paths["tmux"] = paths["tmuxAlt"]
+		}
+		if err := m.validate(paths); err != nil {
+			return manifest{}, state, errorf("invalid installation record %s, restore the original record (%w)", state.path, err)
+		}
+	}
+	return m, state, nil
+}
+
+func (m *manifest) saveInstallation(paths map[string]string, state change) (change, error) {
+	m.Integrity = m.checksum()
+	if err := m.validate(paths); err != nil {
+		return state, err
+	}
+	var err error
+	state.next, err = json.Marshal(m)
+	state.kind = "state"
+	return state, err
 }
 
 func setup(ctx context.Context, args []string) error {
@@ -427,24 +474,9 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		return err
 	}
 	paths := configPaths(home)
-	state, err := readChange(filepath.Join(shareDir(home), "install.json"))
+	m, state, err := loadInstallation(home, paths, remove)
 	if err != nil {
 		return err
-	}
-	m := manifest{Version: 2, Tab: defaultTabMode, Files: map[string]ownedFile{}}
-	if state.old != nil {
-		m = manifest{}
-		if err := json.Unmarshal(state.old, &m); err != nil {
-			return errorf("invalid installation record %s, restore the original record (%w)", state.path, err)
-		}
-		// A new ~/.tmux.conf can shadow the original XDG config. Uninstall
-		// may still clean that known path without touching the new file.
-		if remove && m.Files["tmux"].Path == paths["tmuxAlt"] {
-			paths["tmux"] = paths["tmuxAlt"]
-		}
-		if err := m.validate(paths); err != nil {
-			return errorf("invalid installation record %s, restore the original record (%w)", state.path, err)
-		}
 	}
 	previousVersion := m.AppVersion
 	previousMouse := m.Mouse
@@ -513,6 +545,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			m.Agents = append(m.Agents, a)
 		}
 		if a == "codex" {
+			kinds = append(kinds, extraHookKeys(m.Launchers, paths)...)
 			startup := codexStartupFiles(ctx, paths)
 			if len(startup) == 0 {
 				fmt.Fprintln(os.Stderr, tr("Neither Zsh nor Bash was detected. In tmux, run codex -c 'tui.terminal_title=[\"spinner\",\"status\",\"thread-id\"]'."))
@@ -531,7 +564,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		}
 	}
 	if remove {
-		kinds = nil
+		kinds = extraHookKeys(m.Launchers, paths)
 		for _, k := range append([]string{"tmux", "title", "codex", "claude", "agy", "agents", "snippet", "binary"}, codexShellFiles...) {
 			if _, ok := m.Files[k]; ok {
 				kinds = append(kinds, k)
@@ -554,11 +587,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	if !remove {
 		m.Version = 2
 		m.AppVersion = appVersion
-		m.Integrity = m.checksum()
-		if err := m.validate(paths); err != nil {
-			return err
-		}
-		state.next, err = json.Marshal(m)
+		state, err = m.saveInstallation(paths, state)
 		if err != nil {
 			return err
 		}

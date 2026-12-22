@@ -69,6 +69,17 @@ func (m manifest) validate(paths map[string]string) error {
 		}
 		required[agent] = true
 	}
+	for name, dir := range m.Launchers {
+		canonical, err := canonicalHome(dir)
+		if m.Version != 2 || !required["codex"] || !validRecordedLauncher(name) || err != nil || canonical != dir {
+			return errorf("invalid Codex launcher record for %q", name)
+		}
+		key := hookKey(dir, paths)
+		if key != "codex" {
+			required[key] = true
+			paths[key] = filepath.Join(dir, "hooks.json")
+		}
+	}
 	for key := range required {
 		if _, ok := m.Files[key]; !ok {
 			return errorf("missing file record for %s", key)
@@ -114,7 +125,53 @@ func (m manifest) validate(paths map[string]string) error {
 	if m.Files["agents"].Digest != digest([]byte(strings.Join(m.Agents, ",")+"\n")) {
 		return errorf("agent list does not match file records")
 	}
+	// Run on both load and save, so neither registration order can give a
+	// Codex hooks file two independent backups or writes in one transaction.
+	for key, hook := range m.Files {
+		if key != "codex" && !strings.HasPrefix(key, "codex:") {
+			continue
+		}
+		for other, rec := range m.Files {
+			if other != key && sameHookDestination(hook.Path, rec.Path) {
+				return errorf("managed files %q and %q refer to the same path", hook.Path, rec.Path)
+			}
+		}
+	}
 	return nil
+}
+
+func sameHookDestination(hook, path string) bool {
+	if samePath(hook, path) {
+		return true
+	}
+	// The file may not exist yet, even if both paths refer to the same
+	// directory through different aliases.
+	if filepath.Base(hook) != filepath.Base(path) {
+		return false
+	}
+	a, err := canonicalHome(filepath.Dir(hook))
+	if err != nil {
+		return false
+	}
+	b, err := canonicalHome(filepath.Dir(path))
+	if err != nil {
+		return false
+	}
+	// Both directories may have been removed since installation. Without
+	// directory identities we cannot safely create case-only variants under
+	// the same ancestor. Existing, distinct directories stay independent.
+	for !samePath(a, b) {
+		if !strings.EqualFold(filepath.Base(a), filepath.Base(b)) {
+			return false
+		}
+		_, left := os.Lstat(a)
+		_, right := os.Lstat(b)
+		if !os.IsNotExist(left) || !os.IsNotExist(right) {
+			return false
+		}
+		a, b = filepath.Dir(a), filepath.Dir(b)
+	}
+	return true
 }
 
 // Missing metadata is not a clean install when managed files or our hooks

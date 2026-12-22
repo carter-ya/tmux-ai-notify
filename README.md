@@ -236,7 +236,7 @@ Codex 自动审批或[等待后台命令](https://github.com/openai/codex/blob/r
 
 - **终端列表** 用 `list` 查看一次，`watch` 持续刷新。只看本机时隐藏 HOST，查询多台机器时显示 HOST。只有本机窗格显示任务名，窄终端会把任务名放在下一行。
 - **前缀键 + 大写 N** 打开本机列表，弹窗省略 HOST 列。按 ↑/↓ 选择，Enter 跳转到对应窗格，Esc、q 或 Ctrl+C 关闭。跳转只影响打开弹窗的客户端。升级时，安装器会把旧版创建且未被改动的 `watch` 快捷键更新为交互弹窗，保留用户自定义或加过注释的绑定。
-- **查看任务名** 时，终端列表和弹窗显示 tmux 窗口名和窗格标题，例如 `清算算法 · 修复订单状态`。如果 Codex 只显示状态和线程 ID，程序会从本机 `$CODEX_HOME/session_index.jsonl`（默认 `~/.codex/session_index.jsonl`）读取唯一匹配的最新会话名。索引不可用、超过 8 MiB 或 ID 有歧义时，用项目目录名补充。不会读取对话正文，也不会把标题或目录加入 SSH 快照。
+- **查看任务名** 时，终端列表和弹窗显示 tmux 窗口名和窗格标题，例如 `清算算法 · 修复订单状态`。如果 Codex 只显示状态和线程 ID，程序会从本机 `$CODEX_HOME/session_index.jsonl`（默认 `~/.codex/session_index.jsonl`）和已注册的 Codex 目录中查找唯一匹配的最新会话名。跳过不可用或超过 8 MiB 的索引。没有匹配或跨目录匹配有歧义时，用项目目录名补充。若读取安装记录或索引时出错，`watch` 暂时显示项目目录名，下次刷新时重试。不会读取对话正文，也不会把标题或目录加入 SSH 快照。
 - **快捷键帮助** 在列表中按 `?` 查看所有快捷键。弹窗较矮时可用 ↑/↓ 滚动。再按 `?` 或 Esc 返回列表，按 q 或 Ctrl+C 关闭弹窗。
 - **标记已读** 弹窗顶部会提示 `r 标记已读 (仅 DONE)`。选中 `DONE` 行，按小写 `r` 将本轮结果标为已读。等待交互和失败的提醒会保留。
 - **修改窗口名** 时，选中一行按大写 `R`，输入新名称，Backspace 删除末尾字符，Ctrl+U 清空，Enter 保存，Esc 取消。Delete、方向键和功能键不会写入名称。同一窗口的分屏共用窗口名，手动命名会关闭该窗口的自动重命名。要单独修改 Codex 会话名，可在对应的 Codex 中输入 `/rename 新名称`。
@@ -352,6 +352,29 @@ sleep 3 && printf '\033]9;tmux-notify 测试通知\007'
 ```sh
 command codex -c 'tui.terminal_title=["spinner","status","thread-id"]'
 ```
+
+#### 注册自定义 Codex 启动器
+
+如果你用 `qwen-codex` 等命令启动 Codex，在已安装 Codex 集成的机器上运行以下命令。请把路径换成启动器实际使用的 `CODEX_HOME`。如果使用默认目录，省略 `--home` 即可。
+
+```sh
+tmux-notify codex add qwen-codex --home ~/.local/share/codex-qwen --dry-run
+tmux-notify codex add qwen-codex --home ~/.local/share/codex-qwen
+tmux-notify codex list
+tmux-notify doctor
+```
+
+**新开 tmux 窗格**，用 `type qwen-codex` 确认别名生效，运行 `qwen-codex`，再在 `/hooks` 中审核并信任 tmux-notify 命令。已运行的会话需要重启才能使用新标题。
+
+`tmux-notify doctor` 优先列出标题异常的窗格，显示 `会话:窗口.窗格`、窗格编号、运行状态和标题检查结果。根据表格下方的命令可在 tmux 内跳转到首个异常窗格。如果设置了 `TMUX_NOTIFY_SOCKET`，请在连接到该服务的客户端内执行提示中的 `tmux -S …` 命令。交互终端还会显示窗口名和项目目录名，重定向输出时省略这两项。诊断不打印对话标题或线程 ID。
+
+配置检查会列出启动文件和各目录的钩子命令，无法确认当前 shell 是否应用了别名，也无法代替你审核钩子。
+
+- 启动器名称应为单个命令名，不能使用 Bash 或 Zsh 的保留字，例如 `if`、`do`。启动器需要透传 `-c` 参数，前台进程需显示为 `codex`。`--home` 只指定钩子和会话索引所在目录，不会改变启动器的环境或模型。保留已有同名别名和函数，必要时请在自己的启动命令中加入上面的标题参数。
+- 两个启动器可分别注册到同一目录，例如 `tmux-notify codex add codex-qwen --home ~/.local/share/codex-qwen`。指向同一实际目录的启动器共用一份钩子和会话索引。若目标文件已由其他工具接入（例如 agy），注册会在写入前停止。安装记录包含原配置备份，请勿分享。
+- 用 `tmux-notify codex remove qwen-codex` 移除注册，可加 `--dry-run` 预览。要更换目录，先移除再注册。最后一个引用该额外目录的启动器移除后，工具清理自己添加的钩子。默认 Codex 集成不受影响。`install --upgrade` 和 `uninstall` 也会处理已注册的启动器。
+
+#### Codex 标题和状态判断
 
 从 v0.3.0 升级时，安装器会为未被改动的别名补上 `spinner`。Codex 通过[标题活动指示](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/chatwidget/status_surfaces.rs#L429-L437)显示 `Action Required`，包括 [MCP 交互选择框](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/tui/src/bottom_pane/mcp_server_elicitation.rs#L1764-L1772)。若已有自定义别名或函数，请在自己的启动命令中加入上述标题选项。已运行的 Codex 需在新窗格中重新启动才能使用新标题。
 

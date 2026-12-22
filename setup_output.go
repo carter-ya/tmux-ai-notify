@@ -82,7 +82,7 @@ func (out setupOutput) preview(home string, changes []change) {
 		if slices.Contains(codexShellFiles, c.kind) {
 			label = tr("tmux-only Codex alias")
 		}
-		if agent, ok := agentLabels[c.kind]; ok {
+		if agent, ok := agentLabels[strings.SplitN(c.kind, ":", 2)[0]]; ok {
 			label = agent + tr(" notification settings")
 		}
 		path := c.path

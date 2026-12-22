@@ -14,32 +14,88 @@ import (
 // Only local terminal views read Codex's name index. Never open the
 // conversation logs or persist this cache.
 type codexTitles struct {
+	indexes    map[string]*codexIndex
+	record     os.FileInfo
+	primary    string
+	incomplete bool
+}
+
+type codexIndex struct {
 	info  os.FileInfo
 	names map[string]string
 }
 
 func (c *codexTitles) load() {
-	dir := os.Getenv("CODEX_HOME")
-	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return
-		}
-		dir = filepath.Join(home, ".codex")
-	}
-	path := filepath.Join(dir, "session_index.jsonl")
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 8<<20 {
+	home, err := os.UserHomeDir()
+	if err != nil {
 		*c = codexTitles{}
 		return
 	}
-	if c.info != nil && os.SameFile(info, c.info) && info.Size() == c.info.Size() && info.ModTime().Equal(c.info.ModTime()) {
+	primary := os.Getenv("CODEX_HOME")
+	if primary == "" {
+		primary = filepath.Join(home, ".codex")
+	}
+	// Re-read the install record (which also holds backups) only when it
+	// changes, never on every dashboard refresh.
+	info, err := os.Lstat(filepath.Join(shareDir(home), "install.json"))
+	if err != nil && !os.IsNotExist(err) {
+		*c = codexTitles{}
 		return
 	}
-	*c = codexTitles{}
+	if c.primary != primary || !sameIndexFile(c.record, info) {
+		dirs := []string{primary}
+		if info != nil {
+			paths := configPaths(home)
+			m, state, err := loadInstallation(home, paths, false)
+			if err != nil || state.old == nil {
+				// An incomplete set of homes can make an ambiguous ID look
+				// unique. Fall back to project names and retry on the next poll.
+				*c = codexTitles{}
+				return
+			}
+			for _, key := range extraHookKeys(m.Launchers, paths) {
+				dirs = append(dirs, filepath.Dir(paths[key]))
+			}
+		}
+		c.primary, c.record = primary, info
+		c.indexes = make(map[string]*codexIndex, len(dirs))
+		for _, dir := range dirs {
+			c.indexes[filepath.Join(dir, "session_index.jsonl")] = &codexIndex{}
+		}
+	}
+	// Retry failed indexes without discarding a validated install record or
+	// re-reading unchanged session indexes on every refresh.
+	c.incomplete = false
+	for path, idx := range c.indexes {
+		if err := idx.load(path); err != nil {
+			c.incomplete = true
+		}
+	}
+}
+
+func sameIndexFile(a, b os.FileInfo) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return os.SameFile(a, b) && a.Size() == b.Size() && a.ModTime().Equal(b.ModTime())
+}
+
+func (c *codexIndex) load(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 8<<20 {
+		*c = codexIndex{}
+		return nil
+	}
+	if sameIndexFile(info, c.info) {
+		return nil
+	}
+	*c = codexIndex{}
 	f, err := os.Open(path)
 	if err != nil {
-		return
+		return err
 	}
 	defer f.Close()
 	names := make(map[string]string)
@@ -54,25 +110,40 @@ func (c *codexTitles) load() {
 			names[entry.ID] = strings.TrimSpace(entry.Name)
 		}
 	}
-	if scan.Err() == nil {
-		c.info, c.names = info, names
+	if err := scan.Err(); err != nil {
+		return err
 	}
+	c.info, c.names = info, names
+	return nil
 }
 
 func (c *codexTitles) lookup(prefix string) string {
-	if threadID.MatchString(prefix) {
-		return c.names[prefix]
+	// A pane carries no home identifier. Never guess between indexes.
+	if c.incomplete {
+		return ""
 	}
-	var match string
-	for id := range c.names {
-		if strings.HasPrefix(id, prefix) {
-			if match != "" {
-				return ""
+	var name string
+	found := false
+	for _, idx := range c.indexes {
+		if threadID.MatchString(prefix) {
+			if value, ok := idx.names[prefix]; ok {
+				if found {
+					return ""
+				}
+				found, name = true, value
 			}
-			match = id
+			continue
+		}
+		for id, value := range idx.names {
+			if strings.HasPrefix(id, prefix) {
+				if found {
+					return ""
+				}
+				found, name = true, value
+			}
 		}
 	}
-	return c.names[match]
+	return name
 }
 
 // Keep names separate from Pane so SSH and JSON never receive local titles.
