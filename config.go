@@ -232,6 +232,10 @@ func editHooks(data, original []byte, agent, exe string, op hookOperation) ([]by
 	for name, handlers := range want {
 		item := handlers.([]any)[0]
 		if op == replayLegacyHooks {
+			// Version 1 manifests predate the agy question matchers.
+			if agent == "agy" && agyToolEvent(name) {
+				continue
+			}
 			item = hookEntry(agent, exe, "")
 		}
 		match := func(v any) bool { return reflect.DeepEqual(v, item) }

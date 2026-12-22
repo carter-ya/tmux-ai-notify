@@ -21,13 +21,23 @@ const maxHookBytes = 8 << 20
 var events = map[string][]string{
 	"codex":  {"SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "Interrupt", "Stop", "SessionEnd"},
 	"claude": {"SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "StopFailure", "Interrupt", "Stop", "SessionEnd"},
-	"agy":    {"SessionStart", "PreInvocation", "Stop"},
+	"agy":    {"SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "Stop"},
+}
+
+const agyQuestion = "ask_question"
+
+func agyToolEvent(event string) bool {
+	return event == "PreToolUse" || event == "PostToolUse"
 }
 
 type hookInput struct {
-	Session           string `json:"session_id"`
-	Event             string `json:"hook_event_name"`
-	AgyEvent          string `json:"hookEventName"`
+	Session  string `json:"session_id"`
+	Event    string `json:"hook_event_name"`
+	AgyEvent string `json:"hookEventName"`
+	ToolCall struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"toolCall"`
 	TerminationReason string `json:"terminationReason"`
 	Tool              string `json:"tool_name"`
 	AgentID           string `json:"agent_id"`
@@ -42,6 +52,17 @@ func transition(h hookInput) string {
 	event := h.Event
 	if event == "" {
 		event = h.AgyEvent
+		// Native agy hooks nest the name in toolCall. Ignore other tools
+		// even if a broader user matcher sends them during a question.
+		if agyToolEvent(event) {
+			if h.ToolCall.Name != agyQuestion {
+				return ""
+			}
+			if event == "PreToolUse" {
+				return "wait"
+			}
+			return "run"
+		}
 	}
 	switch event {
 	case "SessionStart", "Interrupt":
@@ -131,11 +152,23 @@ func hook(agent string, input io.Reader) error {
 	if version := nativeVersion(agent); version != "" {
 		match = "#{||:" + match + ",#{==:#{b:pane_current_command}," + version + "}}"
 	}
-	stamp := ""
+	suffix := ""
 	if state == "done" {
-		stamp = fmt.Sprintf(":%d", time.Now().UnixNano())
+		suffix = fmt.Sprintf(":%d", time.Now().UnixNano())
+	} else if agent == "agy" && agyToolEvent(h.AgyEvent) {
+		// Never interpolate a raw ID into a tmux format. ID-less events
+		// retain the old record format and only match ID-less waits.
+		if h.ToolCall.ID != "" {
+			suffix = ":" + digest([]byte(h.ToolCall.ID))
+		}
+		if h.AgyEvent == "PostToolUse" {
+			// Compare in tmux so a late answer cannot clear a newer question.
+			wait := "agy:wait:#{pane_current_command}" + suffix
+			match = "#{&&:" + match + ",#{==:#{" + paneOption + "}," + wait + "}}"
+			suffix = ""
+		}
 	}
-	action := fmt.Sprintf(`set-option -pF -t %s %s "%s:%s:#{pane_current_command}%s"`, id, paneOption, agent, state, stamp)
+	action := fmt.Sprintf(`set-option -pF -t %s %s "%s:%s:#{pane_current_command}%s"`, id, paneOption, agent, state, suffix)
 	if state == "clear" {
 		action = fmt.Sprintf("set-option -pu -t %s %s", id, paneOption)
 	}
@@ -169,6 +202,9 @@ func hookCommand(agent, exe string) string {
 func hookEntry(agent, exe, event string) map[string]any {
 	handler := map[string]any{"type": "command", "command": hookCommand(agent, exe), "timeout": json.Number("2")}
 	if agent == "agy" {
+		if agyToolEvent(event) {
+			return map[string]any{"matcher": "^" + agyQuestion + "$", "hooks": []any{handler}}
+		}
 		return handler
 	}
 	// Codex uses statusMessage as the title in /hooks. An empty event

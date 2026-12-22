@@ -226,3 +226,68 @@ func TestUpgradeRequiresExistingInstallation(t *testing.T) {
 		t.Fatal(entries, err)
 	}
 }
+
+func TestUpgradeAgyQuestionHooks(t *testing.T) {
+	home, paths := sandboxHome(t, "agy")
+	state := filepath.Join(shareDir(home), "install.json")
+	const original = `{"other":{"PreToolUse":[{"matcher":"run_command","hooks":[{"command":"echo test","type":"command"}]}]}}`
+	put(t, paths["agy"], original)
+	mustSetup(t, "install", "--agents", "agy")
+	current := get(t, paths["agy"])
+	var hooks map[string]map[string][]map[string]any
+	if err := json.Unmarshal([]byte(current), &hooks); err != nil {
+		t.Fatal(err)
+	}
+	group := hooks["tmux-notify"]
+	for _, event := range []string{"PreToolUse", "PostToolUse"} {
+		items := group[event]
+		if len(items) != 1 || items[0]["matcher"] != "^ask_question$" {
+			t.Fatalf("%s matcher: %v", event, items)
+		}
+		handlers := items[0]["hooks"].([]any)
+		if len(handlers) != 1 || handlers[0].(map[string]any)["command"] != hookCommand("agy", paths["binary"]) {
+			t.Fatalf("%s handler: %v", event, handlers)
+		}
+		delete(group, event)
+	}
+	// Recreate a v1 manifest and its original three flat handlers. The
+	// upgrade must validate that exact old digest before adding matchers.
+	for _, event := range []string{"SessionStart", "PreInvocation", "Stop"} {
+		if group[event][0]["command"] != hookCommand("agy", paths["binary"]) {
+			t.Fatal(group[event])
+		}
+	}
+	old, err := json.MarshalIndent(hooks, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old = append(old, '\n')
+	var m manifest
+	if err := json.Unmarshal([]byte(get(t, state)), &m); err != nil {
+		t.Fatal(err)
+	}
+	m.Version, m.Integrity, m.AppVersion = 1, "", ""
+	rec := m.Files["agy"]
+	rec.Digest = digest(old)
+	m.Files["agy"] = rec
+	raw, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, state, string(raw))
+	put(t, paths["agy"], string(old))
+	mustSetup(t, "install", "--upgrade", "--dry-run")
+	if get(t, paths["agy"]) != string(old) {
+		t.Fatal("preview changed agy hooks")
+	}
+	for i := 0; i < 2; i++ {
+		mustSetup(t, "install", "--upgrade")
+		if got := get(t, paths["agy"]); got != current {
+			t.Fatalf("unexpected agy upgrade: %s", got)
+		}
+	}
+	mustSetup(t, "uninstall")
+	if get(t, paths["agy"]) != original {
+		t.Fatal("lost previous agy settings")
+	}
+}

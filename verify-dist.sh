@@ -87,7 +87,12 @@ if grep -Eq 'uninstall[.]sh|install[.]json|hooks[.]json|[.]tmux[.]conf|原安装
     exit 1
 fi
 test "$("$HOME/.local/bin/tmux-notify" --version)" = "tmux-notify $(cat VERSION)"
-sh pages/install.sh --upgrade --mouse on > "$tmp/mouse.log"
+TERM=xterm-256color NO_COLOR= sh -s -- --upgrade --mouse on < pages/install.sh > "$tmp/mouse.log"
+grep -Fq '正在下载并校验 tmux-notify' "$tmp/mouse.log"
+if grep -F -e "$(printf '\033')" -e '📦' -e '✅' "$tmp/mouse.log" >/dev/null; then
+    echo 'Redirected upgrade output contains terminal styling' >&2
+    exit 1
+fi
 grep -Fq '状态栏点击' "$tmp/mouse.log"
 grep -Fq 'manage_mouse=on' "$HOME/.local/share/tmux-notify/tmux.conf"
 sh pages/install.sh --upgrade --mouse keep

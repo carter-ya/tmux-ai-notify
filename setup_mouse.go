@@ -46,35 +46,39 @@ func (info mouseInfo) needsChoice() bool {
 }
 
 func (info mouseInfo) notice(manage, preview bool) string {
+	if info.version == "" {
+		return "未能检测 tmux 版本，状态栏点击需要 tmux 3.4 及以上。"
+	}
+	return "tmux " + info.version + " · 状态栏点击  " + info.clickDetails(manage, preview)
+}
+
+func (info mouseInfo) clickDetails(manage, preview bool) string {
 	const fallback = "可用前缀键 + 大写 N 打开面板。"
 	const enable = "\n  可重新运行安装器，勾选「点击状态栏打开面板」。"
-	prefix := fmt.Sprintf("tmux %s · 状态栏点击  ", info.version)
 	switch {
-	case info.version == "":
-		return "未能检测 tmux 版本，状态栏点击需要 tmux 3.4 及以上。"
 	case !info.supported:
-		return prefix + "需要 tmux 3.4 及以上。" + fallback
+		return "需要 tmux 3.4 及以上。" + fallback
 	case preview || !info.live:
 		if manage {
 			plan := "绑定成功后将开启全局鼠标。"
 			if info.legacy {
 				plan = "绑定成功后将开启全局鼠标和兼容模式，默认绑定的注释无法恢复。"
 			}
-			return prefix + plan
+			return plan
 		}
 		if info.legacy && !info.opted {
-			return prefix + "沿用原设置。兼容模式无法恢复默认绑定的注释。" + enable
+			return "沿用原设置。兼容模式无法恢复默认绑定的注释。" + enable
 		}
-		return prefix + "沿用原设置，需开启 tmux 鼠标。" + enable
+		return "沿用原设置，需开启 tmux 鼠标。" + enable
 	case info.enabled && info.linked:
-		return prefix + "已启用，左键点击 AI 摘要打开面板。"
+		return "已启用，左键点击 AI 摘要打开面板。"
 	case !info.linked && (manage || !info.legacy || info.opted):
-		return prefix + "未生效，请检查鼠标绑定和 status-right 配置。" + fallback
+		return "未生效，请检查鼠标绑定和 status-right 配置。" + fallback
 	case manage:
-		return prefix + "当前会话关闭了鼠标，请检查会话的 mouse 设置。" + fallback
+		return "当前会话关闭了鼠标，请检查会话的 mouse 设置。" + fallback
 	case info.legacy && !info.linked:
-		return prefix + "需要兼容模式，默认绑定的注释无法恢复。" + enable
+		return "需要兼容模式，默认绑定的注释无法恢复。" + enable
 	default:
-		return prefix + "鼠标未开启。" + enable
+		return "鼠标未开启。" + enable
 	}
 }

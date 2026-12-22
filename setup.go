@@ -74,7 +74,7 @@ func selectAgents(ctx context.Context, request string, installed []string, in io
 			return nil, fmt.Errorf("未知 Agent %q，可选 codex、claude、agy", name)
 		}
 		if !slices.Contains(available, name) {
-			fmt.Fprintf(out, "跳过 %s，PATH 中未找到该命令。\n", name)
+			fmt.Fprintln(out, setupStream(out).paint("33", fmt.Sprintf("跳过 %s，PATH 中未找到该命令。", name)))
 			continue
 		}
 		if !slices.Contains(selected, name) {
@@ -565,11 +565,11 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	}
 	state.kind = "state"
 	changes = append(changes, state)
+	out := setupStream(os.Stdout)
 	if *dry {
-		printPreview(os.Stdout, home, changes)
+		out.preview(home, changes)
 		if !remove {
-			printFeatures(os.Stdout, m)
-			fmt.Println(info.notice(m.Mouse, true))
+			out.features(m, info, true)
 		}
 		return nil
 	}
@@ -601,7 +601,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		fmt.Printf("tmux-notify 已卸载。若 %s 正在运行，请重启以停止通知。\n", agentList(m.Agents))
 	} else {
 		changed := slices.ContainsFunc(changes, func(c change) bool { return !same(c.old, c.next) })
-		printInstallResult(os.Stdout, m, selected, previousVersion, state.old != nil, changed, inspectMouse(ctx).notice(m.Mouse, false))
+		out.installResult(m, selected, previousVersion, state.old != nil, changed, inspectMouse(ctx))
 	}
 	return nil
 }

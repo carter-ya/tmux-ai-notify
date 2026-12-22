@@ -96,7 +96,14 @@ func run(ctx context.Context, args []string) error {
 		if args[0] == "hooks" {
 			return hookConfig(args[1], os.Stdout)
 		}
-		return hook(args[1], os.Stdin)
+		if err := hook(args[1], os.Stdin); err != nil {
+			return err
+		}
+		if args[1] == "agy" {
+			// Native hooks expect JSON. Leave tool and permission decisions to agy.
+			fmt.Println("{}")
+		}
+		return nil
 	case "snapshot", "status":
 		if len(args) != 1 && !(args[0] == "status" && len(args) == 2) {
 			return fmt.Errorf("%s is local only", args[0])
@@ -302,7 +309,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "tmux-notify:", err)
+		prefix := "tmux-notify:"
+		if len(os.Args) > 1 && (os.Args[1] == "install" || os.Args[1] == "uninstall") {
+			if out := setupStream(os.Stderr); out.styled {
+				prefix = out.paint("1;31", "❌ tmux-notify")
+			}
+		}
+		fmt.Fprintln(os.Stderr, prefix, err)
 		os.Exit(1)
 	}
 }

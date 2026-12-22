@@ -63,6 +63,16 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgra
 
 普通升级保留已有设置。想修改提醒方式或追加工具，直接[重新打开选择页](#修改设置或追加工具)。
 
+在终端中，升级命令会依次显示获取清单、下载安装包和 SHA-256 校验的进度。下载时会在同一行更新已下载大小、总大小、平均速度和预计剩余时间，例如 `[######----] 60%  1.04 / 1.71 MiB  355 KiB/s  剩余约 2s`。窄窗格会优先保留下载大小，按可用宽度隐藏进度条、剩余时间或速度。当窗格少于 20 列或宽度未知时，只显示步骤，隐藏实时进度和完成时的大小统计。下载中途调整窗格大小也适用。服务器未提供总大小时不显示百分比和剩余时间。
+
+升级结果会按配置给出标签页、系统通知和状态栏操作示例。示例使用虚构的项目名和任务标题。
+
+重定向到文件或管道时自动使用纯文本。要在终端中关闭颜色、图标和进度条，可在管道右侧设置 `NO_COLOR`。
+
+```sh
+curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | NO_COLOR=1 sh -s -- --upgrade
+```
+
 **卸载**
 
 ```sh
@@ -336,11 +346,17 @@ command codex -c 'tui.terminal_title=["spinner","status","thread-id"]'
 | --- | --- | --- |
 | `~/.local/bin/tmux-notify hooks codex` | `~/.codex/hooks.json` 或 CODEX_HOME 下的 hooks.json | 按 session_id 补充审批、完成等事件 |
 | `~/.local/bin/tmux-notify hooks claude` | `~/.claude/settings.json` 的 hooks | 请求、工具调用、审批、完成、失败和退出 |
-| `~/.local/bin/tmux-notify hooks agy` | `~/.gemini/config/hooks.json` 的顶层 tmux-notify 键 | SessionStart、PreInvocation 和 Stop |
+| `~/.local/bin/tmux-notify hooks agy` | `~/.gemini/config/hooks.json` 的顶层 tmux-notify 键 | SessionStart、PreInvocation、PreToolUse、PostToolUse 和 Stop |
 
 在 CLI 内通过 `/hooks` 检查加载结果。Codex 新增或修改的 hooks 需要手动审核信任。可查阅 [Codex hooks](https://developers.openai.com/codex/hooks/)、[Claude Code hooks](https://code.claude.com/docs/en/hooks) 和 [Antigravity hooks](https://antigravity.google/docs/hooks/?tab=cli)。
 
-WAIT 表示可能需要审批或回答问题，RUN 表示执行中，DONE 表示一轮结束，IDLE 表示空闲或中断，ERROR 表示收到失败事件。每种 CLI 提供的事件不同。agy 的 Stop 事件中，ERROR 和超出调用或 Token 上限映射到 ERROR，USER_CANCELED 映射到 IDLE。agy 没有单独的审批事件，取消时若未收到 Stop，状态可能停留在 RUN。Claude 和 agy 的 hooks 会核对 TMUX_PANE 与前台命令，识别原生命令名或 CLI 符号链接所指的版本文件名。仅能看到 node 等通用启动器时，程序不会认领这个窗格。异常退出或漏报可能让相同进程名的下次启动短暂显示旧状态。
+WAIT 表示可能需要审批或回答问题，RUN 表示执行中，DONE 表示一轮结束，IDLE 表示空闲或中断，ERROR 表示收到失败事件。每种 CLI 提供的事件不同。
+
+**Antigravity CLI（agy）** 在主会话调用 `ask_question` 时，`PreToolUse` 将状态切换为 WAIT，收到同一次提问的 `PostToolUse` 后恢复 RUN。两个工具钩子仅匹配 `ask_question`。等待期间，tmux 窗格只记录 `toolCall.id` 的摘要用于核对，不保存原始 ID、问题或答案。若提问和回答都缺少 ID，仍按窗格匹配，无法区分两次无 ID 的提问。普通命令没有单独的审批事件，无法据此识别等待授权的状态。已有用户运行 `--upgrade` 后需重启 agy，可在 `/hooks` 中核对这两个钩子。
+
+agy 的 `Stop` 事件中，错误和超出调用或 Token 上限映射到 ERROR，`USER_CANCELED` 映射到 IDLE。如果取消时未收到相应事件，状态可能停留在 RUN 或 WAIT。
+
+Claude 和 agy 的 hooks 会核对 TMUX_PANE 与前台命令，识别原生命令名或 CLI 符号链接所指的版本文件名。仅能看到 node 等通用启动器时，程序不会认领这个窗格。异常退出或漏报可能让相同进程名的下次启动短暂显示旧状态。
 
 ## 本机汇总多台机器
 
