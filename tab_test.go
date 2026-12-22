@@ -35,8 +35,8 @@ func TestAutoTabTitle(t *testing.T) {
 		if data, _ := tabUpdate(cache, c, wait, "dev01", now.Add(2*time.Second)); data != "" {
 			t.Fatalf("unexpected repeat %q", data)
 		}
-		if data, _ := tabUpdate(cache, c, wait, "dev01", now.Add(titleRefresh)); data != title {
-			t.Fatalf("lost title after override: %q", data)
+		if data, next := tabUpdate(cache, c, wait, "dev01", now.Add(15*time.Second)); data != "" || next != "" {
+			t.Fatalf("repeated unchanged title: %q %q", data, next)
 		}
 		for state, prefix := range map[string]string{"run": "⠋1 ", "error": "✗1 ", "done": "✓1 ", "idle": "○1 ", "unknown": "?1 ", "": ""} {
 			data, _ := tabUpdate(cache, c, tabTestSnapshot(state), "dev01", now)
@@ -59,6 +59,29 @@ func TestAutoTabTitle(t *testing.T) {
 		data, _ := tabUpdate("", c, wait, "dev01", now)
 		if data != tabSequence(mode, "attention", "!1 dev01") {
 			t.Fatalf("%s: %q", mode, data)
+		}
+	}
+}
+
+func TestIdleTitleOnlyUpdatesOnChangeOrAttach(t *testing.T) {
+	now := time.Unix(100, 0)
+	idle := tabTestSnapshot("idle")
+	for _, mode := range []string{"emoji", "title", "auto"} {
+		c := tabClient{pid: "10", mode: mode, terminal: "iTerm2"}
+		first, cache := tabUpdate("", c, idle, "dev01", now)
+		if first == "" || cache == "" {
+			t.Fatalf("%s: missing initial title", mode)
+		}
+		later := now.Add(24 * time.Hour)
+		if data, next := tabUpdate(cache, c, idle, "dev01", later); data != "" || next != "" {
+			t.Fatalf("%s: repeated idle title: %q %q", mode, data, next)
+		}
+		if data, _ := tabUpdate(cache, c, idle, "dev02", later); !strings.Contains(data, "dev02") {
+			t.Fatalf("%s: stale hostname: %q", mode, data)
+		}
+		c.pid = "11"
+		if data, _ := tabUpdate(cache, c, idle, "dev01", later); data != first {
+			t.Fatalf("%s: missing title on new client: %q", mode, data)
 		}
 	}
 }

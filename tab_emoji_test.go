@@ -32,8 +32,10 @@ func TestEmojiTitle(t *testing.T) {
 			if data, _ := tabUpdate(prev, c, s, "dev01", now.Add(250*time.Millisecond)); data != "" {
 				t.Fatal("repeated unchanged title", data)
 			}
-			if data, _ := tabUpdate(prev, c, s, "dev01", now.Add(titleRefresh)); data != got {
-				t.Fatalf("refresh changed title: %q", data)
+			if !hasRun(s) {
+				if data, next := tabUpdate(prev, c, s, "dev01", now.Add(time.Hour)); data != "" || next != "" {
+					t.Fatalf("repeated static title: %q %q", data, next)
+				}
 			}
 		}
 	}
@@ -87,6 +89,42 @@ func TestRunningTitleFollowsStatusBar(t *testing.T) {
 		}
 		if data, _ := tabUpdate(prev, c, finished, "dev", now.Add(2*time.Second)); data != "" {
 			t.Fatalf("animated after completion: %q", data)
+		}
+	}
+}
+
+func TestRunningTitleAcrossSpinnerCycles(t *testing.T) {
+	now := time.Unix(100, 0)
+	cycle := time.Duration(len(spinner)) * titleFrameInterval
+	// WAIT keeps the native indicator red even while RUN animates.
+	running := tabTestSnapshot("wait run")
+	for _, mode := range []string{"emoji", "title", "auto", "dot", "color"} {
+		c := tabClient{pid: "11", mode: mode, terminal: "iTerm2"}
+		first, cache := tabUpdate("", c, running, "dev", now)
+		want := "\x1b]0;!1 ⠋1 dev\a"
+		switch mode {
+		case "emoji":
+			want = "\x1b]0;🔴 !1 ⠋1 dev\a"
+		case "dot", "color":
+			want = ""
+		}
+		if first == "" || cache == "" {
+			t.Fatalf("%s: missing initial signal", mode)
+		}
+		// Only the first frame of each status job is cached. Later frames
+		// are sent directly to the terminal before the next poll.
+		for _, delay := range []time.Duration{cycle, 3 * cycle} {
+			at := now.Add(delay)
+			data, next := tabUpdate(cache, c, running, "dev", at)
+			if data != want {
+				t.Fatalf("%s after %s: got %q, want %q", mode, delay, data, want)
+			}
+			if next != "" {
+				cache = next
+			}
+			if data, _ := tabUpdate(cache, c, running, "dev", at.Add(titleFrameInterval/2)); data != "" {
+				t.Fatalf("%s: repeated same frame: %q", mode, data)
+			}
 		}
 	}
 }

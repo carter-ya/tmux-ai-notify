@@ -29,8 +29,12 @@ var spinner = []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 
 const titleFrameInterval = 500 * time.Millisecond
 
+func titleFrameNumber(now time.Time) int64 {
+	return now.UnixMilli() / titleFrameInterval.Milliseconds()
+}
+
 func statusFrame(now time.Time) int {
-	return int(now.UnixMilli() / titleFrameInterval.Milliseconds() % int64(len(spinner)))
+	return int(titleFrameNumber(now) % int64(len(spinner)))
 }
 
 func stateIcon(state string, frame int, color bool) string {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -198,10 +199,6 @@ func clearTab(ctx context.Context, path string) {
 	_, _ = tmux(ctx, "set-option", "-gu", key)
 }
 
-// A shell or tmux itself may overwrite the title between status jobs.
-// Refresh titles occasionally without repainting the indicator on every poll.
-const titleRefresh = 15 * time.Second
-
 func tabUpdate(prev string, c tabClient, all Snapshot, host string, now time.Time) (data, record string) {
 	mode := tabMode(c.mode, c.terminal)
 	withTitle := mode == "title" || mode == "title+dot" || mode == "emoji"
@@ -219,33 +216,26 @@ func tabUpdate(prev string, c tabClient, all Snapshot, host string, now time.Tim
 		signal = "idle"
 	}
 	record = c.pid + " " + mode + " " + signal
-	var title, counts string
+	var title string
 	if withTitle {
-		// The rendered cache key changes with the frame only when RUN is present.
 		label := tabSummary(ms, statusFrame(now))
 		title = strings.TrimSpace(label + " " + host)
-		// Preserve the four-field cache layout for cleanup by older clients.
-		counts = strings.ReplaceAll(label, " ", "")
-		record += " " + strconv.FormatInt(now.Unix(), 10) + ":" + counts
+		// Keep the entire title (including host and spinner) in one cache field.
+		record += " t:" + base64.RawURLEncoding.EncodeToString([]byte(title))
+		if hasRun(all) {
+			// Only the first frame of a job is cached. The same glyph in a
+			// later cycle must start a new animation, even if polling aligns.
+			record += ":" + strconv.FormatInt(titleFrameNumber(now), 10)
+		}
 	}
-	if owned && old[1] == mode && old[2] == signal {
-		if !withTitle {
-			return "", ""
-		}
-		if len(old) == 4 {
-			stamp, previous, ok := strings.Cut(old[3], ":")
-			sent, err := strconv.ParseInt(stamp, 10, 64)
-			if age := now.Sub(time.Unix(sent, 0)); ok && previous == counts && err == nil && age >= 0 && age < titleRefresh {
-				return "", ""
-			}
-		}
-		if mode == "title+dot" {
-			mode = "title"
-		}
-		return tabSequence(mode, signal, title), record
+	if prev == record {
+		return "", ""
 	}
 	if owned && old[1] != mode {
 		data = tabSequence(old[1], "", "")
+	} else if owned && mode == "title+dot" && old[2] == signal {
+		// Only the title changed. Leave the native indicator alone.
+		mode = "title"
 	}
 	return data + tabSequence(mode, signal, title), record
 }
