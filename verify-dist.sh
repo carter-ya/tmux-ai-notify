@@ -24,7 +24,9 @@ for os in darwin linux; do
             test -x "$dir/安装.command"
             test -x "$dir/卸载.command"
         fi
-        for f in VERSION README.md README.en.md LICENSE SECURITY.md; do cmp "$f" "$dir/$f"; done
+        for f in VERSION README.md README.zh-CN.md docs/reference.md docs/reference.zh-CN.md docs/tab-colors.md LICENSE SECURITY.md; do
+            cmp "$f" "$dir/$f"
+        done
         test -s "$dir/uniseg-LICENSE"
         go version -m "$dir/tmux-notify" > "$tmp/buildinfo"
         grep -q "GOOS=$os$" "$tmp/buildinfo"

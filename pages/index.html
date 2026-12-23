@@ -1,17 +1,21 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>tmux-notify · 安装与使用指南</title>
-  <meta name="description" content="在 tmux 中跟踪 Codex、Claude Code 和 Antigravity 的会话状态。查看任务标题，跳转到窗格，设置通知并通过 SSH 汇总多台机器。">
+  <title>tmux-notify · Install and usage guide</title>
+  <meta name="description" content="Track Codex, Claude Code and Antigravity in tmux. See task titles, jump to panes, configure alerts and monitor multiple hosts over SSH.">
   <script>
     const root = document.documentElement
     const preferenceKey = 'tmux-notify.language'
-    let preferred
-    try { preferred = localStorage.getItem(preferenceKey) } catch {}
-    root.lang = preferred === 'zh-CN' || preferred === 'en' ? preferred
-      : /^zh(-|$)/i.test(navigator.language) ? 'zh-CN' : 'en'
+    const requested = new URLSearchParams(location.search).get('lang')
+    if (requested === 'zh-CN' || requested === 'en') {
+      root.lang = requested
+    } else {
+      try {
+        if (localStorage.getItem(preferenceKey) === 'zh-CN') root.lang = 'zh-CN'
+      } catch {}
+    }
   </script>
   <link rel="license" href="https://github.com/carter-ya/tmux-notify/blob/main/LICENSE">
   <link rel="stylesheet" href="./style.css">
@@ -52,7 +56,7 @@
           <a href="#guide"><span lang="zh-CN">查看使用指南</span><span lang="en">Read the guide</span> →</a>
         </div>
       </div>
-      <div class="terminal" role="img" aria-label="本机快捷面板示例">
+      <div class="terminal" role="img" aria-label="Local pane picker on dev01. One task needs input, two are running, one is complete and one is idle.">
         <div class="bar"><i></i><i></i><i></i><span>🔴 !1 <em class="spin slow-spin">⠋</em>2 ✓1 ○1 dev01</span></div>
         <div class="panel">
           <div class="hints"><span lang="zh-CN">r 标记已读 (仅 DONE)　 ? 帮助　 ↑/↓ 选择　 Enter 跳转　 R 改名　 Esc 关闭</span><span lang="en">r read (DONE only)　 ? help　 ↑/↓ select　 Enter jump　 R rename　 Esc close</span></div>
@@ -288,8 +292,10 @@
   <footer>
     <span>tmux-notify · <a href="https://github.com/carter-ya/tmux-notify/blob/main/LICENSE">MIT + NO CLAUDE (MITNC-1.0)</a></span>
     <div class="links">
-      <a lang="zh-CN" href="https://github.com/carter-ya/tmux-notify#readme">完整文档 ↗</a>
-      <a lang="en" href="https://github.com/carter-ya/tmux-notify/blob/main/README.en.md">Full guide ↗</a>
+      <a lang="zh-CN" href="https://github.com/carter-ya/tmux-notify/blob/main/README.zh-CN.md">中文 README ↗</a>
+      <a lang="en" href="https://github.com/carter-ya/tmux-notify#readme">English README ↗</a>
+      <a lang="zh-CN" href="https://github.com/carter-ya/tmux-notify/blob/main/docs/reference.zh-CN.md">配置与排查 ↗</a>
+      <a lang="en" href="https://github.com/carter-ya/tmux-notify/blob/main/docs/reference.md">Troubleshooting ↗</a>
       <a lang="zh-CN" href="https://github.com/carter-ya/tmux-notify/blob/main/SECURITY.md">安全说明</a>
       <a lang="en" href="https://github.com/carter-ya/tmux-notify/blob/main/SECURITY.md#security">Security</a>
       <a href="#top"><span lang="zh-CN">返回顶部</span><span lang="en">Back to top</span> ↑</a>
@@ -300,14 +306,15 @@
   const toggle = document.getElementById('language')
   const description = document.querySelector('meta[name="description"]')
   const demo = document.querySelector('.terminal')
-  const zhTitle = document.title
-  const zhDescription = description.content
+  const enTitle = document.title
+  const enDescription = description.content
+  const enDemo = demo.getAttribute('aria-label')
   const copyButtons = document.querySelectorAll('.command button')
   function renderLanguage() {
     const en = root.lang === 'en'
-    document.title = en ? 'tmux-notify · Install and usage guide' : zhTitle
-    description.content = en ? 'Track Codex, Claude Code and Antigravity in tmux. See task titles, jump to panes, configure alerts and monitor multiple hosts over SSH.' : zhDescription
-    demo.setAttribute('aria-label', en ? 'Local pane picker on dev01. One task needs input, two are running, one is complete and one is idle.' : 'dev01 本机快捷面板。1 个任务等待输入，2 个运行中，1 个已完成，1 个空闲。')
+    document.title = en ? enTitle : 'tmux-notify · 安装与使用指南'
+    description.content = en ? enDescription : '在 tmux 中跟踪 Codex、Claude Code 和 Antigravity 的会话状态。查看任务标题，跳转到窗格，设置通知并通过 SSH 汇总多台机器。'
+    demo.setAttribute('aria-label', en ? enDemo : 'dev01 本机快捷面板。1 个任务等待输入，2 个运行中，1 个已完成，1 个空闲。')
     toggle.querySelector('span').textContent = en ? '简体中文' : 'English'
     toggle.setAttribute('aria-label', en ? 'Switch to Simplified Chinese' : '切换到英文')
     for (const button of copyButtons) {
@@ -319,6 +326,9 @@
     const current = document.querySelector('nav [aria-current]')
     root.lang = root.lang === 'en' ? 'zh-CN' : 'en'
     try { localStorage.setItem(preferenceKey, root.lang) } catch {}
+    const url = new URL(location.href)
+    url.searchParams.set('lang', root.lang)
+    history.replaceState(null, '', url)
     renderLanguage()
     if (current) document.querySelector(current.hash).scrollIntoView()
   }

@@ -20,14 +20,14 @@ for os in darwin linux; do
         dir=$build/$name
         mkdir -p "$dir/examples" "$dir/docs"
         CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$dir/tmux-notify" .
-        cp install.sh uninstall.sh README.md README.en.md SECURITY.md LICENSE VERSION "$dir/"
+        cp install.sh uninstall.sh README.md README.zh-CN.md SECURITY.md LICENSE VERSION "$dir/"
         if [ "$os" = darwin ]; then
             cp install.sh "$dir/安装.command"
             cp uninstall.sh "$dir/卸载.command"
         fi
         # Never bundle untracked local files from docs or examples.
         cp examples/iterm-tab-preview.sh examples/title.conf examples/tmux.conf "$dir/examples/"
-        cp docs/tab-colors.md "$dir/docs/"
+        cp docs/reference.md docs/reference.zh-CN.md docs/tab-colors.md "$dir/docs/"
         cp "$(go env GOROOT)/LICENSE" "$dir/go-LICENSE"
         cp "$(go list -m -f '{{.Dir}}' github.com/pelletier/go-toml/v2)/LICENSE" "$dir/go-toml-LICENSE"
         cp "$(go list -m -f '{{.Dir}}' github.com/rivo/uniseg)/LICENSE.txt" "$dir/uniseg-LICENSE"
