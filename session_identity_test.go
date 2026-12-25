@@ -77,10 +77,21 @@ func TestSessionIdentityAcrossForegroundJobs(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(home, "agy"), data, 0700); err != nil {
 		t.Fatal(err)
 	}
-	call("respawn-pane", "-k", "-t", "%0", "-c", home, "/usr/bin/env", "TN_FOREGROUND_TEST=1", bash, "--noprofile", "--norc", "-i")
+	call("respawn-pane", "-k", "-t", "%0", "-c", home, "/usr/bin/env", "TN_FOREGROUND_TEST=1", "PS1=tn-ready>", bash, "--noprofile", "--norc", "--noediting", "-i")
+	screen := func() string { return strings.TrimSpace(call("capture-pane", "-p", "-t", "%0")) }
 	wait := func(command string) {
 		t.Helper()
-		for call("display-message", "-t", "%0", "-p", "#{pane_current_command}") != command {
+		// Match the basename used by the hook, including when tmux reports
+		// "./agy". Bash may be foreground before it is ready for input.
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			current := call("display-message", "-t", "%0", "-p", "#{b:pane_current_command}")
+			if current == command && (command != "bash" || strings.HasSuffix(screen(), "tn-ready>")) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("waiting for %s, got %q, pane: %s", command, current, screen())
+			}
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
@@ -92,6 +103,7 @@ func TestSessionIdentityAcrossForegroundJobs(t *testing.T) {
 		}
 	}
 	start := func() {
+		t.Helper()
 		wait("bash")
 		call("send-keys", "-t", "%0", "./agy -test.run=^TestForegroundHelper$", "Enter")
 		wait("agy")
