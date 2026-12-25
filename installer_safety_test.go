@@ -116,8 +116,8 @@ func TestUninstallScriptUsesBundle(t *testing.T) {
 	bundle := t.TempDir()
 	script := filepath.Join(bundle, "uninstall.sh")
 	put(t, script, get(t, "uninstall.sh"))
-	put(t, filepath.Join(bundle, "tmux-notify"), "#!/bin/sh\necho trusted \"$@\"\n")
-	if err := os.Chmod(filepath.Join(bundle, "tmux-notify"), 0700); err != nil {
+	put(t, filepath.Join(bundle, "tmux-ai-notify"), "#!/bin/sh\necho trusted \"$@\"\n")
+	if err := os.Chmod(filepath.Join(bundle, "tmux-ai-notify"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	put(t, p["binary"], "#!/bin/sh\necho replaced\n")
@@ -221,8 +221,8 @@ func TestOrphanedTmuxSource(t *testing.T) {
 	_, p := sandboxHome(t, "codex")
 	for _, line := range []string{
 		tmuxSource + " # another copy",
-		"source -q ~/.local/share/tmux-notify/tmux.conf",
-		`source-file -q "$HOME/.local/share/tmux-notify/tmux.conf"`,
+		"source -q ~/.local/share/tmux-ai-notify/tmux.conf",
+		`source-file -q "$HOME/.local/share/tmux-ai-notify/tmux.conf"`,
 	} {
 		put(t, p["tmux"], line+"\n")
 		expectRefusal(t, p)

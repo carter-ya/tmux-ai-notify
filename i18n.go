@@ -22,6 +22,9 @@ func readSavedLanguage() string {
 		return ""
 	}
 	path := filepath.Join(shareDir(home), "language")
+	if !fileExists(path) && fileExists(filepath.Join(oldShareDir(home), "install.json")) {
+		path = filepath.Join(oldShareDir(home), "language")
+	}
 	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Size() <= 3 {
 		data, err := os.ReadFile(path)
 		if err == nil && (string(data) == "zh\n" || string(data) == "en\n") {
@@ -162,7 +165,7 @@ func errorf(format string, args ...any) error {
 func commandFlags(name string) *flag.FlagSet {
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.Usage = func() {
-		fmt.Fprintf(flags.Output(), tr("Usage of tmux-notify %s:\n"), name)
+		fmt.Fprintf(flags.Output(), tr("Usage of tmux-ai-notify %s:\n"), name)
 		flags.PrintDefaults()
 	}
 	return flags

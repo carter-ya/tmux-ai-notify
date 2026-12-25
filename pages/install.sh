@@ -1,12 +1,15 @@
 #!/bin/sh
-# Standalone installer for https://carter-ya.github.io/tmux-notify/
+# Standalone installer for https://carter-ya.github.io/tmux-ai-notify/
 set -eu
 
 # Keep this standalone block in sync with i18n.go and the other installers.
 detect_locale() {
     case "${TMUX_NOTIFY_LANG:-}" in
         '')
-            pref=${HOME:-}/.local/share/tmux-notify/language
+            pref=${HOME:-}/.local/share/tmux-ai-notify/language
+            if [ ! -e "$pref" ] && [ -f "${HOME:-}/.local/share/tmux-notify/install.json" ]; then
+                pref=${HOME:-}/.local/share/tmux-notify/language
+            fi
             if [ -n "${HOME:-}" ] && [ -f "$pref" ] && [ ! -L "$pref" ] &&
                 [ "$(wc -c 2>/dev/null < "$pref")" -eq 3 ] 2>/dev/null &&
                 IFS= read -r saved 2>/dev/null < "$pref"; then
@@ -70,9 +73,9 @@ styled() {
 fail() {
     message=$(msg "$1" "$2")
     if styled 2; then
-        printf '\033[1;31m❌ tmux-notify\033[0m  %s\n' "$message" >&2
+        printf '\033[1;31m❌ tmux-ai-notify\033[0m  %s\n' "$message" >&2
     else
-        printf 'tmux-notify: %s\n' "$message" >&2
+        printf 'tmux-ai-notify: %s\n' "$message" >&2
     fi
     exit 1
 }
@@ -219,23 +222,23 @@ main() {
         *) fail 'Only arm64 and amd64 are supported' '仅支持 arm64 和 amd64' ;;
     esac
 
-    base=https://github.com/carter-ya/tmux-notify/releases/latest/download
-    name=tmux-notify-$os-$arch
+    base=https://github.com/carter-ya/tmux-ai-notify/releases/latest/download
+    name=tmux-ai-notify-$os-$arch
     archive=$name.tar.gz
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/tmux-notify.XXXXXXXX")
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/tmux-ai-notify.XXXXXXXX")
     trap 'rm -rf "$tmp"' EXIT
     trap 'exit 1' HUP INT TERM
     (
         cd "$tmp"
         export TMUX_NOTIFY_INSTALL_SOURCE=pages
         if styled 1; then
-            tool=tmux-notify
+            tool=tmux-ai-notify
             if [ "$action" = uninstall ]; then tool=$(msg uninstaller 卸载工具); fi
             printf '\033[1;36m📦 %s %s\033[0m  %s/%s\n' "$(msg Downloading 正在下载)" "$tool" "$os" "$arch"
         elif [ "$action" = uninstall ]; then
             echo "$(msg 'Downloading and verifying the uninstaller…' '正在下载并校验卸载工具…')"
         else
-            echo "$(msg 'Downloading and verifying tmux-notify…' '正在下载并校验 tmux-notify…')"
+            echo "$(msg 'Downloading and verifying tmux-ai-notify…' '正在下载并校验 tmux-ai-notify…')"
         fi
         step 1 "$(msg 'Fetch SHA256SUMS' '获取校验清单 SHA256SUMS')"
         download SHA256SUMS --silent || fail 'Could not download SHA256SUMS' '无法下载 SHA256SUMS'
@@ -256,12 +259,12 @@ main() {
         if styled 1; then
             printf '         \033[32m✓ %s\033[0m%s\n' "$(msg 'SHA-256 verified' 'SHA-256 校验通过')" "$(msg '  Extracting…' '，正在解压…')"
         fi
-        tar -xzf "$archive" "$name/tmux-notify" || fail 'Could not extract the archive' '安装包解压失败'
+        tar -xzf "$archive" "$name/tmux-ai-notify" || fail 'Could not extract the archive' '安装包解压失败'
         # With curl | sh, stdin belongs to the script. Restore the picker terminal.
         if [ ! -t 0 ] && ( : </dev/tty ) 2>/dev/null; then
             exec </dev/tty
         fi
-        TMUX_NOTIFY_LANG="$lang" exec "./$name/tmux-notify" "$action" "$@"
+        TMUX_NOTIFY_LANG="$lang" exec "./$name/tmux-ai-notify" "$action" "$@"
     )
 }
 

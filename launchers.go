@@ -19,7 +19,7 @@ var launcherName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_.-]*$`)
 // Older records can contain shell keywords. Keep them readable so removal
 // and uninstall can strip the exact block that was installed.
 func validRecordedLauncher(name string) bool {
-	return launcherName.MatchString(name) && !slices.Contains(agentNames, name) && name != "tmux-notify"
+	return launcherName.MatchString(name) && !slices.Contains(agentNames, name) && name != "tmux-ai-notify"
 }
 
 func validLauncher(name string) bool {
@@ -153,7 +153,7 @@ func codexCommand(ctx context.Context, args []string) error {
 		return err
 	}
 	if !slices.Contains(m.Agents, "codex") || m.Version != 2 {
-		return errorf("run tmux-notify install --agents codex first")
+		return errorf("run tmux-ai-notify install --agents codex first")
 	}
 	if list {
 		fmt.Println("codex\t" + clean(filepath.Dir(paths["codex"])))
@@ -287,7 +287,7 @@ func codexCommand(ctx context.Context, args []string) error {
 	if remove {
 		fmt.Printf(tr("Removed %s. Open a new pane to refresh aliases.\n"), name)
 	} else {
-		fmt.Printf(tr("Run %s in a new tmux pane and review the tmux-notify commands in /hooks.\n"), name)
+		fmt.Printf(tr("Run %s in a new tmux pane and review the tmux-ai-notify commands in /hooks.\n"), name)
 	}
 	return nil
 }

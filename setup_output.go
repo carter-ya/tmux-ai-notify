@@ -194,13 +194,13 @@ func (out setupOutput) installResult(m manifest, selected []string, previous str
 	var result string
 	switch {
 	case !installed:
-		result = fmt.Sprintf(tr("Installed tmux-notify %s"), appVersion)
+		result = fmt.Sprintf(tr("Installed tmux-ai-notify %s"), appVersion)
 	case !changed:
-		result = fmt.Sprintf(tr("tmux-notify %s is already installed. No changes needed."), appVersion)
+		result = fmt.Sprintf(tr("tmux-ai-notify %s is already installed. No changes needed."), appVersion)
 	case previous != "" && previous != appVersion:
-		result = fmt.Sprintf(tr("Updated tmux-notify to %s (previously %s)"), appVersion, clean(previous))
+		result = fmt.Sprintf(tr("Updated tmux-ai-notify to %s (previously %s)"), appVersion, clean(previous))
 	default:
-		result = fmt.Sprintf(tr("Updated tmux-notify %s"), appVersion)
+		result = fmt.Sprintf(tr("Updated tmux-ai-notify %s"), appVersion)
 	}
 	if out.styled {
 		result = out.paint("1;32", "✅ "+result)
@@ -230,7 +230,7 @@ func (out setupOutput) installResult(m manifest, selected []string, previous str
 		}
 		if slices.Contains(selected, "codex") {
 			fmt.Fprintf(out, tr("%sRun %s in a new tmux pane.\n"), indent, out.paint("1;33", "codex"))
-			fmt.Fprintf(out, tr("%sIn Codex, type %s to review and trust the tmux-notify commands.\n"), indent, out.paint("1;33", "/hooks"))
+			fmt.Fprintf(out, tr("%sIn Codex, type %s to review and trust the tmux-ai-notify commands.\n"), indent, out.paint("1;33", "/hooks"))
 		}
 	}
 	if out.styled {
@@ -239,13 +239,13 @@ func (out setupOutput) installResult(m manifest, selected []string, previous str
 	} else {
 		fmt.Fprintln(out, tr("\nPress prefix + N in tmux to open the panel."))
 	}
-	out.row(tr("Settings"), out.paint("36", "~/.local/bin/tmux-notify install"))
-	out.row(tr("View status"), out.paint("36", "~/.local/bin/tmux-notify list"))
+	out.row(tr("Settings"), out.paint("36", "~/.local/bin/tmux-ai-notify install"))
+	out.row(tr("View status"), out.paint("36", "~/.local/bin/tmux-ai-notify list"))
 	if out.terminal {
 		return
 	}
 	fmt.Fprintln(out, tr("\nUninstall from any directory without the source code"))
-	fmt.Fprintln(out, "  curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall")
+	fmt.Fprintln(out, "  curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh -s -- --uninstall")
 	if os.Getenv("TMUX_NOTIFY_INSTALL_SOURCE") == "local" {
 		fmt.Fprintln(out, tr("You can also run ./uninstall.sh from the directory containing install.sh."))
 	}

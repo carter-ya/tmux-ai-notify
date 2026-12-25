@@ -3,21 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>tmux-notify · Install and usage guide</title>
+  <title>tmux-ai-notify · Install and usage guide</title>
   <meta name="description" content="Track Codex, Claude Code and Antigravity in tmux. See task titles, jump to panes, configure alerts and monitor multiple hosts over SSH.">
   <script>
     const root = document.documentElement
-    const preferenceKey = 'tmux-notify.language'
+    const preferenceKey = 'tmux-ai-notify.language'
     const requested = new URLSearchParams(location.search).get('lang')
     if (requested === 'zh-CN' || requested === 'en') {
       root.lang = requested
     } else {
       try {
-        if (localStorage.getItem(preferenceKey) === 'zh-CN') root.lang = 'zh-CN'
+        if ((localStorage.getItem(preferenceKey) || localStorage.getItem('tmux-notify.language')) === 'zh-CN') root.lang = 'zh-CN'
       } catch {}
     }
   </script>
-  <link rel="license" href="https://github.com/carter-ya/tmux-notify/blob/main/LICENSE">
+  <link rel="license" href="https://github.com/carter-ya/tmux-ai-notify/blob/main/LICENSE">
   <link rel="stylesheet" href="./style.css">
 </head>
 <body id="top">
@@ -25,7 +25,7 @@
   <div class="wrap">
     <a class="brand" href="#top">
       <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#006b51"/><path d="m7 10 6 6-6 6m10 0h8" fill="none" stroke="white" stroke-width="2.6"/><circle cx="24" cy="8" r="3" fill="#a8f9bf"/></svg>
-      tmux-notify
+      tmux-ai-notify
     </a>
     <nav>
       <a href="#install"><span lang="zh-CN">快速安装</span><span lang="en">Install</span></a>
@@ -35,7 +35,7 @@
       <a href="#manage"><span lang="zh-CN">升级卸载</span><span lang="en">Manage</span></a>
     </nav>
     <div class="tools">
-      <a href="https://github.com/carter-ya/tmux-notify">GitHub ↗</a>
+      <a href="https://github.com/carter-ya/tmux-ai-notify">GitHub ↗</a>
       <button id="language" type="button" hidden>
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></svg>
         <span></span>
@@ -101,7 +101,7 @@
       <p lang="zh-CN">支持 macOS 和 Linux 的 arm64、amd64。先装好 tmux 和要接入的 CLI，建议使用 tmux 3.3 或更新版本。无需 Go 或 sudo。</p>
       <p lang="en">Available for macOS and Linux on arm64 and amd64. Install tmux (3.3+ recommended) and your agent CLIs first. No Go or sudo required.</p>
       <div class="command">
-        <code id="command">curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh</code>
+        <code id="command">curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh</code>
         <button hidden type="button" aria-live="polite" data-en="Copy command">复制命令</button>
       </div>
       <div class="install-example">
@@ -112,7 +112,7 @@
           </li>
           <li>
             <h3><span lang="zh-CN">重启选中的工具</span><span lang="en">Restart selected agents</span></h3>
-            <p><span lang="zh-CN">在 tmux 新窗格中启动 <code>codex</code>，输入 <code>/hooks</code>，核对并信任 tmux-notify 的命令。</span><span lang="en">For Codex, run <code>codex</code> in a new tmux pane. Use <code>/hooks</code> to review and trust the tmux-notify commands.</span></p>
+            <p><span lang="zh-CN">在 tmux 新窗格中启动 <code>codex</code>，输入 <code>/hooks</code>，核对并信任 tmux-ai-notify 的命令。</span><span lang="en">For Codex, run <code>codex</code> in a new tmux pane. Use <code>/hooks</code> to review and trust the tmux-ai-notify commands.</span></p>
           </li>
           <li>
             <h3><span lang="zh-CN">打开快捷面板</span><span lang="en">Open the panel</span></h3>
@@ -120,9 +120,9 @@
           </li>
         </ol>
         <figure class="terminal installer">
-          <figcaption class="bar"><i></i><i></i><i></i><span>tmux-notify install</span></figcaption>
+          <figcaption class="bar"><i></i><i></i><i></i><span>tmux-ai-notify install</span></figcaption>
           <div class="menu-demo">
-            <strong>tmux-notify　<span lang="zh-CN">选择安装内容　L English</span><span lang="en">Setup　L 中文</span></strong>
+            <strong>tmux-ai-notify　<span lang="zh-CN">选择安装内容　L English</span><span lang="en">Setup　L 中文</span></strong>
             <div class="dim"><span lang="zh-CN">已包含 tmux 状态栏和快捷面板（前缀键 + N）</span><span lang="en">Includes tmux status and the panel (prefix + N)</span></div>
             <div class="menu-heading"><span lang="zh-CN">接入工具　 A 全选 / 清空</span><span lang="en">Agents　 A select all / clear</span></div>
             <div>[x] Codex CLI</div>
@@ -142,16 +142,16 @@
       <p class="note"><span lang="zh-CN">示例勾选了 Codex、Claude Code 和系统通知。首次安装默认只开启标签页状态，列表仅显示本机检测到的工具。</span><span lang="en">This example selects Codex, Claude Code and notifications. On first install, only tab indicators are enabled by default. The menu lists the agents detected on your machine.</span></p>
       <p class="locale"><span lang="zh-CN">安装器自动检测语言。按 <kbd>L</kbd> 切换中英文，确认安装后记住选择。要指定中文，把命令末尾的 <code>| sh</code> 改为 <code>| TMUX_NOTIFY_LANG=zh sh</code>。</span><span lang="en">Setup detects your language. Press <kbd>L</kbd> to switch languages and confirm to save your choice. To use English, replace <code>| sh</code> with <code>| TMUX_NOTIFY_LANG=en sh</code>.</span></p>
       <div class="links">
-        <a href="./install.sh" download="tmux-notify-install.sh"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg><span lang="zh-CN">下载 install.sh</span><span lang="en">Download install.sh</span></a>
-        <a href="https://github.com/carter-ya/tmux-notify/blob/main/pages/install.sh"><span lang="zh-CN">查看脚本源码</span><span lang="en">View script source</span></a>
-        <a href="https://github.com/carter-ya/tmux-notify/releases/latest"><span lang="zh-CN">下载稳定版</span><span lang="en">Latest release</span></a>
+        <a href="./install.sh" download="tmux-ai-notify-install.sh"><svg width="17" height="17" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4" fill="none" stroke="currentColor" stroke-width="2"/></svg><span lang="zh-CN">下载 install.sh</span><span lang="en">Download install.sh</span></a>
+        <a href="https://github.com/carter-ya/tmux-ai-notify/blob/main/pages/install.sh"><span lang="zh-CN">查看脚本源码</span><span lang="en">View script source</span></a>
+        <a href="https://github.com/carter-ya/tmux-ai-notify/releases/latest"><span lang="zh-CN">下载稳定版</span><span lang="en">Latest release</span></a>
       </div>
     </section>
 
     <section id="guide">
       <h2>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m6 9 3 3-3 3m6 0h5"/></svg>
-        <span lang="zh-CN">使用指南</span><span lang="en">Using tmux-notify</span>
+        <span lang="zh-CN">使用指南</span><span lang="en">Using tmux-ai-notify</span>
       </h2>
       <p lang="zh-CN">状态栏汇总当前会话。快捷面板列出本机 tmux 服务中的所有 AI 窗格，等待输入和出错的任务排在前面。每行显示工具、窗格位置和窗口名，找不到任务标题时会尝试显示项目名。</p>
       <p lang="en">The status bar counts tasks in the current session. The panel lists all agent panes on this tmux server, with input requests and errors first. Look for the agent, pane location, window name and task title. The project name can fill in for a missing title.</p>
@@ -179,7 +179,7 @@
           </dl>
         </div>
       </div>
-      <p class="note"><span lang="zh-CN">没有正在运行的任务？在终端运行 <code>~/.local/bin/tmux-notify demo</code> 预览示例。看到 <code>?</code> 时，先重启对应工具并检查 <code>/hooks</code>。</span><span lang="en">No active tasks? Run <code>~/.local/bin/tmux-notify demo</code> for a sample report. If you see <code>?</code>, restart the affected agent and check <code>/hooks</code>.</span></p>
+      <p class="note"><span lang="zh-CN">没有正在运行的任务？在终端运行 <code>~/.local/bin/tmux-ai-notify demo</code> 预览示例。看到 <code>?</code> 时，先重启对应工具并检查 <code>/hooks</code>。</span><span lang="en">No active tasks? Run <code>~/.local/bin/tmux-ai-notify demo</code> for a sample report. If you see <code>?</code>, restart the affected agent and check <code>/hooks</code>.</span></p>
     </section>
 
     <section id="alerts">
@@ -189,7 +189,7 @@
       </h2>
       <p><span lang="zh-CN">再次打开安装菜单即可修改提醒方式或追加工具，已接入的工具会保留。</span><span lang="en">Reopen the installer to change alerts or add agents. Existing integrations stay in place.</span></p>
       <div class="command">
-        <code>~/.local/bin/tmux-notify install</code>
+        <code>~/.local/bin/tmux-ai-notify install</code>
         <button hidden type="button" aria-live="polite" data-en="Copy settings command">复制设置命令</button>
       </div>
       <div id="tabs">
@@ -244,13 +244,13 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="13" rx="2"/><path d="M12 16v5m-5 0h10"/></svg>
         <span lang="zh-CN">通过 SSH 监控多台机器</span><span lang="en">Monitor hosts over SSH</span>
       </h2>
-      <p><span lang="zh-CN">在每台机器上安装 tmux-notify，确认 SSH 可免交互登录。将下面的主机别名换成自己的，在本机运行。</span><span lang="en">Install tmux-notify on each machine and confirm that non-interactive SSH works. Replace the host aliases below and run the command locally.</span></p>
+      <p><span lang="zh-CN">在每台机器上安装 tmux-ai-notify，确认 SSH 可免交互登录。将下面的主机别名换成自己的，在本机运行。</span><span lang="en">Install tmux-ai-notify on each machine and confirm that non-interactive SSH works. Replace the host aliases below and run the command locally.</span></p>
       <div class="command">
-        <code>~/.local/bin/tmux-notify watch dev-box build-box</code>
+        <code>~/.local/bin/tmux-ai-notify watch dev-box build-box</code>
         <button hidden type="button" aria-live="polite" data-en="Copy watch command">复制监控命令</button>
       </div>
       <figure class="terminal dashboard">
-        <figcaption class="bar"><i></i><i></i><i></i><span>tmux-notify watch dev-box build-box</span></figcaption>
+        <figcaption class="bar"><i></i><i></i><i></i><span>tmux-ai-notify watch dev-box build-box</span></figcaption>
         <div class="report">
           <div class="totals">❯_ WAIT 1　RUN 2　DONE 1　IDLE 1</div>
           <table>
@@ -276,28 +276,29 @@
         <span lang="zh-CN">升级与卸载</span><span lang="en">Upgrade or uninstall</span>
       </h2>
       <p><span lang="zh-CN">在任意目录运行即可，无需源码或原安装包。加上 <code>--dry-run</code> 可以先预览文件变更。</span><span lang="en">Run these commands from any directory without the original files. Add <code>--dry-run</code> to preview file changes.</span></p>
+      <p><span lang="zh-CN">旧版 tmux-notify 可直接升级，无需先卸载。升级后重启已接入的工具，并在 Codex 的 <code>/hooks</code> 中重新核对新命令。</span><span lang="en">Upgrading from tmux-notify? Run the upgrade command without uninstalling first. Restart your agents and review the new command in Codex <code>/hooks</code>.</span></p>
       <h3><span lang="zh-CN">升级到最新稳定版，保留现有设置</span><span lang="en">Upgrade to the latest release and keep your settings</span></h3>
       <div class="command">
-        <code>curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade</code>
+        <code>curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh -s -- --upgrade</code>
         <button hidden type="button" aria-live="polite" data-en="Copy upgrade command">复制升级命令</button>
       </div>
-      <h3><span lang="zh-CN">卸载 tmux-notify</span><span lang="en">Uninstall tmux-notify</span></h3>
+      <h3><span lang="zh-CN">卸载 tmux-ai-notify</span><span lang="en">Uninstall tmux-ai-notify</span></h3>
       <div class="command">
-        <code>curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall</code>
+        <code>curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh -s -- --uninstall</code>
         <button hidden type="button" aria-live="polite" data-en="Copy uninstall command">复制卸载命令</button>
       </div>
-      <p><span lang="zh-CN">卸载前请保留本机的 <code>~/.local/share/tmux-notify/install.json</code>。卸载完成后，重启正在运行的工具以停止通知。</span><span lang="en">Keep <code>~/.local/share/tmux-notify/install.json</code> until removal finishes. Restart running agents afterward to stop notifications.</span></p>
+      <p><span lang="zh-CN">卸载前请保留本机的 <code>~/.local/share/tmux-ai-notify/install.json</code>。卸载完成后，重启正在运行的工具以停止通知。</span><span lang="en">Keep <code>~/.local/share/tmux-ai-notify/install.json</code> until removal finishes. Restart running agents afterward to stop notifications.</span></p>
     </section>
   </main>
   <footer>
-    <span>tmux-notify · <a href="https://github.com/carter-ya/tmux-notify/blob/main/LICENSE">MIT + NO CLAUDE (MITNC-1.0)</a></span>
+    <span>tmux-ai-notify · <a href="https://github.com/carter-ya/tmux-ai-notify/blob/main/LICENSE">MIT + NO CLAUDE (MITNC-1.0)</a></span>
     <div class="links">
-      <a lang="zh-CN" href="https://github.com/carter-ya/tmux-notify/blob/main/README.zh-CN.md">中文 README ↗</a>
-      <a lang="en" href="https://github.com/carter-ya/tmux-notify#readme">English README ↗</a>
-      <a lang="zh-CN" href="https://github.com/carter-ya/tmux-notify/blob/main/docs/reference.zh-CN.md">配置与排查 ↗</a>
-      <a lang="en" href="https://github.com/carter-ya/tmux-notify/blob/main/docs/reference.md">Troubleshooting ↗</a>
-      <a lang="zh-CN" href="https://github.com/carter-ya/tmux-notify/blob/main/SECURITY.md">安全说明</a>
-      <a lang="en" href="https://github.com/carter-ya/tmux-notify/blob/main/SECURITY.md#security">Security</a>
+      <a lang="zh-CN" href="https://github.com/carter-ya/tmux-ai-notify/blob/main/README.zh-CN.md">中文 README ↗</a>
+      <a lang="en" href="https://github.com/carter-ya/tmux-ai-notify#readme">English README ↗</a>
+      <a lang="zh-CN" href="https://github.com/carter-ya/tmux-ai-notify/blob/main/docs/reference.zh-CN.md">配置与排查 ↗</a>
+      <a lang="en" href="https://github.com/carter-ya/tmux-ai-notify/blob/main/docs/reference.md">Troubleshooting ↗</a>
+      <a lang="zh-CN" href="https://github.com/carter-ya/tmux-ai-notify/blob/main/SECURITY.md">安全说明</a>
+      <a lang="en" href="https://github.com/carter-ya/tmux-ai-notify/blob/main/SECURITY.md#security">Security</a>
       <a href="#top"><span lang="zh-CN">返回顶部</span><span lang="en">Back to top</span> ↑</a>
     </div>
   </footer>
@@ -312,7 +313,7 @@
   const copyButtons = document.querySelectorAll('.command button')
   function renderLanguage() {
     const en = root.lang === 'en'
-    document.title = en ? enTitle : 'tmux-notify · 安装与使用指南'
+    document.title = en ? enTitle : 'tmux-ai-notify · 安装与使用指南'
     description.content = en ? enDescription : '在 tmux 中跟踪 Codex、Claude Code 和 Antigravity 的会话状态。查看任务标题，跳转到窗格，设置通知并通过 SSH 汇总多台机器。'
     demo.setAttribute('aria-label', en ? enDemo : 'dev01 本机快捷面板。1 个任务等待输入，2 个运行中，1 个已完成，1 个空闲。')
     toggle.querySelector('span').textContent = en ? '简体中文' : 'English'

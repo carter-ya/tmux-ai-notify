@@ -22,26 +22,26 @@ var versionFile string
 
 var appVersion = strings.TrimSpace(versionFile)
 
-const usage = `tmux-notify — monitor foreground AI agents in tmux
+const usage = `tmux-ai-notify — monitor foreground AI agents in tmux
 
-  tmux-notify install                             Choose tools and features interactively
-  tmux-notify install --agents codex,claude,agy [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off] [--sessions on|off]
-  tmux-notify install --upgrade [--desktop on|title|off] [--sessions on|off] [--dry-run]  Update existing integrations only
-  tmux-notify --version                         Show the program version
-  tmux-notify uninstall
-  tmux-notify codex add NAME [--home DIR] [--dry-run]  Register a Codex launcher
-  tmux-notify codex remove NAME [--dry-run]       Unregister a launcher
-  tmux-notify codex list                          List launchers and Codex homes
-  tmux-notify sessions save | list                Save or list local AI conversations
-  tmux-notify sessions restore [--dry-run]        Resume conversations in matching tmux panes
-  tmux-notify doctor                              Check Codex aliases, hooks and pane titles
-  tmux-notify list [ssh-host ...]                 Show a local or multi-host report
-  tmux-notify watch [-notify | -notify-title] [-title] [-tab dot|color|emoji] [-interval 3s] [ssh-host ...]
-  tmux-notify status                              Local tmux status line
-  tmux-notify snapshot                            Local JSON for SSH
-  tmux-notify hooks codex|claude|agy              Print a hook config fragment
-  tmux-notify hook codex|claude|agy               Read one hook event on stdin
-  tmux-notify demo                                Preview a sample report
+  tmux-ai-notify install                             Choose tools and features interactively
+  tmux-ai-notify install --agents codex,claude,agy [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off] [--sessions on|off]
+  tmux-ai-notify install --upgrade [--desktop on|title|off] [--sessions on|off] [--dry-run]  Update existing integrations only
+  tmux-ai-notify --version                         Show the program version
+  tmux-ai-notify uninstall
+  tmux-ai-notify codex add NAME [--home DIR] [--dry-run]  Register a Codex launcher
+  tmux-ai-notify codex remove NAME [--dry-run]       Unregister a launcher
+  tmux-ai-notify codex list                          List launchers and Codex homes
+  tmux-ai-notify sessions save | list                Save or list local AI conversations
+  tmux-ai-notify sessions restore [--dry-run]        Resume conversations in matching tmux panes
+  tmux-ai-notify doctor                              Check Codex aliases, hooks and pane titles
+  tmux-ai-notify list [ssh-host ...]                 Show a local or multi-host report
+  tmux-ai-notify watch [-notify | -notify-title] [-title] [-tab dot|color|emoji] [-interval 3s] [ssh-host ...]
+  tmux-ai-notify status                              Local tmux status line
+  tmux-ai-notify snapshot                            Local JSON for SSH
+  tmux-ai-notify hooks codex|claude|agy              Print a hook config fragment
+  tmux-ai-notify hook codex|claude|agy               Read one hook event on stdin
+  tmux-ai-notify demo                                Preview a sample report
 
 Hosts are SSH aliases. Local panes are always included. Put options before hosts.
 Press L during setup to switch languages and confirm to save. Override with TMUX_NOTIFY_LANG=en, zh or auto.`
@@ -72,7 +72,7 @@ func run(ctx context.Context, args []string) error {
 	}
 	switch args[0] {
 	case "version", "--version", "-V", "-v":
-		fmt.Println("tmux-notify", appVersion)
+		fmt.Println("tmux-ai-notify", appVersion)
 		return nil
 	case "help", "-h", "--help":
 		fmt.Println(tr(usage))
@@ -338,10 +338,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Args[1:]); err != nil {
-		prefix := "tmux-notify:"
+		prefix := "tmux-ai-notify:"
 		if len(os.Args) > 1 && (os.Args[1] == "install" || os.Args[1] == "uninstall") {
 			if out := setupStream(os.Stderr); out.styled {
-				prefix = out.paint("1;31", "❌ tmux-notify")
+				prefix = out.paint("1;31", "❌ tmux-ai-notify")
 			}
 		}
 		fmt.Fprintln(os.Stderr, prefix, err)

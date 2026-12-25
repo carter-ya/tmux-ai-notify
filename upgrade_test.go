@@ -125,7 +125,7 @@ func TestHookDisplayNames(t *testing.T) {
 				t.Fatal(event, groups)
 			}
 			name := groups[0].Hooks[0].StatusMessage
-			if strings.ReplaceAll(name, " ", "") != "tmux-notify·"+event {
+			if strings.ReplaceAll(name, " ", "") != "tmux-ai-notify·"+event {
 				t.Fatal(event, name)
 			}
 		}
@@ -186,7 +186,7 @@ func TestUpgradeUnnamedCodexHooks(t *testing.T) {
 }
 
 func TestUpgradeRespectsUserHookEdits(t *testing.T) {
-	const exe = "/test/tmux-notify"
+	const exe = "/test/tmux-ai-notify"
 	legacy, err := editHooks(nil, nil, "codex", exe, replayLegacyHooks)
 	if err != nil {
 		t.Fatal(err)
@@ -238,7 +238,7 @@ func TestUpgradeAgyQuestionHooks(t *testing.T) {
 	if err := json.Unmarshal([]byte(current), &hooks); err != nil {
 		t.Fatal(err)
 	}
-	group := hooks["tmux-notify"]
+	group := hooks["tmux-ai-notify"]
 	for _, event := range []string{"PreToolUse", "PostToolUse"} {
 		items := group[event]
 		if len(items) != 1 || items[0]["matcher"] != "^ask_question$" {

@@ -1,4 +1,4 @@
-module tmux-notify
+module tmux-ai-notify
 
 go 1.22
 

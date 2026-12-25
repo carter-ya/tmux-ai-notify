@@ -127,7 +127,7 @@ func TestIncrementalInstallAfterCLIAppears(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustSetup(t, "install", "--agents", name)
-		if !strings.Contains(get(t, p[name]), "tmux-notify") {
+		if !strings.Contains(get(t, p[name]), "tmux-ai-notify") {
 			t.Fatal(name)
 		}
 		for key, want := range original {

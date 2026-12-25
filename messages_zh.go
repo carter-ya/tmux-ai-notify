@@ -1,8 +1,9 @@
 package main
 
 var chinese = map[string]string{
-	"The status bar is off in this session.":                      "当前会话已关闭状态栏。",
-	"Resumed in target pane. Original shell kept in window %s.\n": "已在目标窗格恢复对话。原终端保留在窗口 %s。\n",
+	"Check the previous tmux-notify configuration in %s before upgrading.": "请先检查 %s 中的旧版 tmux-notify 配置，再升级。",
+	"The status bar is off in this session.":                               "当前会话已关闭状态栏。",
+	"Resumed in target pane. Original shell kept in window %s.\n":          "已在目标窗格恢复对话。原终端保留在窗口 %s。\n",
 
 	"Active once plugin is enabled":                                   "启用插件后生效",
 	"tmux-resurrect not found":                                        "未检测到 tmux-resurrect",
@@ -20,7 +21,7 @@ var chinese = map[string]string{
 	"Add this line to %s if missing":                           "在 %s 末尾添加以下配置，已有则跳过",
 	"Check that %s uses run-shell to load %s.":                 "检查 %s 中是否已用 run-shell 加载 %s。",
 
-	"Setup guide  https://github.com/carter-ya/tmux-notify/blob/main/docs/reference.md#resume-after-a-restart": "配置步骤  https://github.com/carter-ya/tmux-notify/blob/main/docs/reference.zh-CN.md#重启后恢复对话",
+	"Setup guide  https://github.com/carter-ya/tmux-ai-notify/blob/main/docs/reference.md#resume-after-a-restart": "配置步骤  https://github.com/carter-ya/tmux-ai-notify/blob/main/docs/reference.zh-CN.md#重启后恢复对话",
 	"Periodic saves are disabled.":       "定时保存已关闭。",
 	"tmux-continuum saves periodically.": "tmux-continuum 会定时保存。",
 
@@ -70,14 +71,14 @@ var chinese = map[string]string{
 	"invalid Codex home %q, use an absolute directory":                                            "无效的 Codex 目录 %q，请使用绝对路径",
 	"existing shell block for %s, check the startup file":                                         "已有 %s 的配置块，请检查 shell 启动文件",
 	"use codex add NAME [--home DIR], codex remove NAME or codex list":                            "请使用 codex add NAME [--home DIR]、codex remove NAME 或 codex list",
-	"run tmux-notify install --agents codex first":                                                "请先执行 tmux-notify install --agents codex",
+	"run tmux-ai-notify install --agents codex first":                                             "请先执行 tmux-ai-notify install --agents codex",
 	"invalid Codex launcher name %q":                                                              "无效的 Codex 启动器名称 %q",
 	"Codex home used by this launcher":                                                            "启动器使用的 Codex 配置目录",
 	"unknown Codex launcher %q":                                                                   "未注册的 Codex 启动器 %q",
 	"remove %s before changing its Codex home":                                                    "请先移除 %s 再修改其 Codex 配置目录",
 	"automatic launcher aliases require Bash or Zsh":                                              "自动配置启动器别名需要 Bash 或 Zsh",
 	"Removed %s. Open a new pane to refresh aliases.\n":                                           "已移除 %s。请新开窗格刷新别名。\n",
-	"Run %s in a new tmux pane and review the tmux-notify commands in /hooks.\n":                  "请在新 tmux 窗格中运行 %s，并在 /hooks 中审核 tmux-notify 命令。\n",
+	"Run %s in a new tmux pane and review the tmux-ai-notify commands in /hooks.\n":               "请在新 tmux 窗格中运行 %s，并在 /hooks 中审核 tmux-ai-notify 命令。\n",
 	"invalid Codex launcher record for %q":                                                        "Codex 启动器 %q 的记录无效",
 	"Codex integration is not installed.":                                                         "尚未安装 Codex 集成。",
 	"  ! Command missing from PATH":                                                               "  ! PATH 中找不到该命令",
@@ -158,7 +159,7 @@ var chinese = map[string]string{
 	"no agent panes": "没有 AI 窗格",
 	"\n? means the agent was detected but its state is UNKNOWN.\n":                                        "\n? 表示已检测到工具，但暂时无法判断状态（UNKNOWN）。\n",
 	"If the agent was running before installation, restart it in its pane. You can leave tmux running.\n": "若工具在安装前就已运行，先重启对应窗格里的工具，无需重启 tmux。\n",
-	"For Codex, run tmux-notify doctor to check titles and hook files, then verify trust in /hooks.\n":    "Codex 请运行 tmux-notify doctor 检查标题和钩子文件，再在 /hooks 中确认信任状态。\n",
+	"For Codex, run tmux-ai-notify doctor to check titles and hook files, then verify trust in /hooks.\n": "Codex 请运行 tmux-ai-notify doctor 检查标题和钩子文件，再在 /hooks 中确认信任状态。\n",
 	"For Claude Code or Antigravity, check that the hooks are loaded and try another action.\n":           "Claude Code 或 Antigravity 请检查通知钩子是否已加载，再观察下一次操作。\n",
 
 	"Waiting for confirmation or input": "等待你确认或输入",
@@ -189,7 +190,7 @@ var chinese = map[string]string{
 	"install":                          "安装",
 	"save":                             "保存",
 	"preview":                          "预览",
-	"  tmux-notify   Setup":            "  tmux-notify   选择安装内容",
+	"  tmux-ai-notify   Setup":         "  tmux-ai-notify   选择安装内容",
 	"  Keeping  ":                      "  已接入并保留  ",
 	"  ↑/↓ move  Space toggle  Enter ": "  ↑/↓ 移动   空格勾选   Enter ",
 	"  Esc cancel":                     "   Esc 取消",
@@ -235,22 +236,22 @@ var chinese = map[string]string{
 	"Tab status":                  "标签页状态",
 	"Allow iTerm2 or Warp to send desktop notifications.": "请允许 iTerm2 或 Warp 发送系统通知。",
 	"Status click": "状态栏点击",
-	"Press prefix + N → choose a pane → press Enter to jump":              "按前缀键 + 大写 N → 选择窗格 → Enter 跳转",
-	"Click %s → choose a pane → press Enter to jump":                      "点击 %s → 选择窗格 → Enter 跳转",
-	"Once enabled, click %s to open the panel.":                           "启用后，左键点击 %s 即可打开面板。",
-	"Installed tmux-notify %s":                                            "tmux-notify %s 安装完成",
-	"tmux-notify %s is already installed. No changes needed.":             "已安装 tmux-notify %s，无需更改。",
-	"Updated tmux-notify to %s (previously %s)":                           "tmux-notify 已更新至 %s（原版本 %s）",
-	"Updated tmux-notify %s":                                              "tmux-notify %s 更新完成",
-	"Next steps":                                                          "下一步",
-	"Restart the agents listed above in tmux.":                            "请在 tmux 中重新启动上述工具。",
-	"%sRestart %s in tmux.\n":                                             "%s请在 tmux 中重新启动 %s。\n",
-	"%sRun %s in a new tmux pane.\n":                                      "%s在 tmux 新窗格中启动 %s。\n",
-	"%sIn Codex, type %s to review and trust the tmux-notify commands.\n": "%s在 Codex 中输入 %s，核对并信任 tmux-notify 的命令。\n",
-	"Common actions":                                                      "常用操作",
-	"Open panel":                                                          "打开面板",
-	"Prefix + N":                                                          "前缀键 + 大写 N",
-	"\nPress prefix + N in tmux to open the panel.":                       "\n在 tmux 中按前缀键 + 大写 N 打开面板。",
+	"Press prefix + N → choose a pane → press Enter to jump":                 "按前缀键 + 大写 N → 选择窗格 → Enter 跳转",
+	"Click %s → choose a pane → press Enter to jump":                         "点击 %s → 选择窗格 → Enter 跳转",
+	"Once enabled, click %s to open the panel.":                              "启用后，左键点击 %s 即可打开面板。",
+	"Installed tmux-ai-notify %s":                                            "tmux-ai-notify %s 安装完成",
+	"tmux-ai-notify %s is already installed. No changes needed.":             "已安装 tmux-ai-notify %s，无需更改。",
+	"Updated tmux-ai-notify to %s (previously %s)":                           "tmux-ai-notify 已更新至 %s（原版本 %s）",
+	"Updated tmux-ai-notify %s":                                              "tmux-ai-notify %s 更新完成",
+	"Next steps":                                                             "下一步",
+	"Restart the agents listed above in tmux.":                               "请在 tmux 中重新启动上述工具。",
+	"%sRestart %s in tmux.\n":                                                "%s请在 tmux 中重新启动 %s。\n",
+	"%sRun %s in a new tmux pane.\n":                                         "%s在 tmux 新窗格中启动 %s。\n",
+	"%sIn Codex, type %s to review and trust the tmux-ai-notify commands.\n": "%s在 Codex 中输入 %s，核对并信任 tmux-ai-notify 的命令。\n",
+	"Common actions":                                                         "常用操作",
+	"Open panel":                                                             "打开面板",
+	"Prefix + N":                                                             "前缀键 + 大写 N",
+	"\nPress prefix + N in tmux to open the panel.":                          "\n在 tmux 中按前缀键 + 大写 N 打开面板。",
 	"Settings":    "修改设置",
 	"View status": "查看状态",
 	"\nUninstall from any directory without the source code":                    "\n一键卸载（可在任意目录运行，无需源码）",
@@ -296,31 +297,31 @@ var chinese = map[string]string{
 	"unknown desktop mode %q, choose on, title or off":                                                                      "未知系统通知模式 %q，可选 on、title、off",
 	"unknown mouse mode %q, use --mouse on or --mouse keep":                                                                 "未知鼠标模式 %q，请使用 --mouse on 或 --mouse keep",
 	"invalid installation record %s, restore the original record (%w)":                                                      "安装记录 %s 无效，请恢复原记录：%w",
-	"tmux-notify is not installed, run the installer again without --upgrade":                                               "尚未安装 tmux-notify，请去掉 --upgrade 后重新运行安装命令",
+	"tmux-ai-notify is not installed, run the installer again without --upgrade":                                            "尚未安装 tmux-ai-notify，请去掉 --upgrade 后重新运行安装命令",
 	"install tmux first, configuration unchanged":                                                                           "请先安装 tmux，未修改配置",
-	"No installation record found. Nothing to uninstall.":                                                                   "未找到 tmux-notify 安装记录，无需卸载。",
+	"No installation record found. Nothing to uninstall.":                                                                   "未找到 tmux-ai-notify 安装记录，无需卸载。",
 	"Neither Zsh nor Bash was detected. In tmux, run codex -c 'tui.terminal_title=[\"spinner\",\"status\",\"thread-id\"]'.": "未检测到 Zsh 或 Bash。可在 tmux 中运行 codex -c 'tui.terminal_title=[\"spinner\",\"status\",\"thread-id\"]'。",
 	"Configuration saved but tmux could not load it. Check your tmux version.":                                              "配置已写入，当前 tmux 未能加载，请检查 tmux 版本。",
-	"Uninstalled tmux-notify. Restart any running instances of %s to stop notifications.\n":                                 "tmux-notify 已卸载。若 %s 正在运行，请重启以停止通知。\n",
+	"Uninstalled tmux-ai-notify. Restart any running instances of %s to stop notifications.\n":                              "tmux-ai-notify 已卸载。若 %s 正在运行，请重启以停止通知。\n",
 	"AI panes on this tmux server: %d, unknown states: %d.\n":                                                               "当前 tmux 服务中检测到 %d 个 AI 窗格，其中 %d 个状态暂未识别。\n",
 	"If the status bar shows ?, restart the agent in an affected pane. You can leave tmux running.":                         "若状态栏显示 ?，可先重启一个对应窗格里的 AI 工具，无需重启 tmux。",
 
-	"duplicate tmux-notify start marker, keep only one pair of markers":                  "tmux-notify 开始标记重复，请只保留一对配置段标记",
-	"duplicate tmux-notify end marker, keep only one pair of markers":                    "tmux-notify 结束标记重复，请只保留一对配置段标记",
-	"modified tmux-notify marker on line %d, restore the markers to %s and %s":           "第 %d 行的 tmux-notify 标记已修改，请将开始和结束标记分别恢复为 %s 和 %s",
-	"duplicate tmux-notify source command, keep only one %s inside the block":            "tmux-notify 加载命令重复，请只在配置段内保留一行 %s",
-	"missing tmux-notify markers, wrap the source command in %s and %s":                  "tmux-notify 加载命令缺少配置段标记，请在其前后分别补上 %s 和 %s",
-	"missing tmux-notify start marker, insert %s before the source command":              "tmux-notify 配置段缺少开始标记，请在加载命令前补上 %s",
-	"missing tmux-notify end marker, insert %s after the source command":                 "tmux-notify 配置段缺少结束标记，请在加载命令后补上 %s",
-	"tmux-notify markers out of order, put %s before the source command and %s after it": "tmux-notify 配置段标记顺序错误，请将 %s 放在加载命令前，%s 放在加载命令后",
-	"missing or modified tmux-notify source command, restore %s between the markers":     "tmux-notify 配置段内的加载命令缺失或已修改，请在两行标记之间恢复 %s",
-	"incomplete tmux-notify configuration block":                                         "已有不完整的 tmux-notify 配置段",
-	"invalid JSON, file unchanged":                                                       "JSON 无效，未修改",
-	"expected a JSON object":                                                             "需要 JSON 对象",
-	"%s must be an object":                                                               "%s 应为对象",
-	"%s.%s must be an array":                                                             "%s.%s 应为数组",
-	"a different tmux-notify configuration already exists":                               "已存在不同的 tmux-notify 配置",
-	"could not safely update tui.terminal_title, file unchanged":                         "无法安全修改 tui.terminal_title，已保留原文件",
+	"duplicate tmux-ai-notify start marker, keep only one pair of markers":                  "tmux-ai-notify 开始标记重复，请只保留一对配置段标记",
+	"duplicate tmux-ai-notify end marker, keep only one pair of markers":                    "tmux-ai-notify 结束标记重复，请只保留一对配置段标记",
+	"modified tmux-ai-notify marker on line %d, restore the markers to %s and %s":           "第 %d 行的 tmux-ai-notify 标记已修改，请将开始和结束标记分别恢复为 %s 和 %s",
+	"duplicate tmux-ai-notify source command, keep only one %s inside the block":            "tmux-ai-notify 加载命令重复，请只在配置段内保留一行 %s",
+	"missing tmux-ai-notify markers, wrap the source command in %s and %s":                  "tmux-ai-notify 加载命令缺少配置段标记，请在其前后分别补上 %s 和 %s",
+	"missing tmux-ai-notify start marker, insert %s before the source command":              "tmux-ai-notify 配置段缺少开始标记，请在加载命令前补上 %s",
+	"missing tmux-ai-notify end marker, insert %s after the source command":                 "tmux-ai-notify 配置段缺少结束标记，请在加载命令后补上 %s",
+	"tmux-ai-notify markers out of order, put %s before the source command and %s after it": "tmux-ai-notify 配置段标记顺序错误，请将 %s 放在加载命令前，%s 放在加载命令后",
+	"missing or modified tmux-ai-notify source command, restore %s between the markers":     "tmux-ai-notify 配置段内的加载命令缺失或已修改，请在两行标记之间恢复 %s",
+	"incomplete tmux-ai-notify configuration block":                                         "已有不完整的 tmux-ai-notify 配置段",
+	"invalid JSON, file unchanged":                                                          "JSON 无效，未修改",
+	"expected a JSON object":                                                                "需要 JSON 对象",
+	"%s must be an object":                                                                  "%s 应为对象",
+	"%s.%s must be an array":                                                                "%s.%s 应为数组",
+	"a different tmux-ai-notify configuration already exists":                               "已存在不同的 tmux-ai-notify 配置",
+	"could not safely update tui.terminal_title, file unchanged":                            "无法安全修改 tui.terminal_title，已保留原文件",
 
 	"incomplete backup fields":                                 "文件备份字段不完整",
 	"file backup conflicts with the original file's existence": "文件备份与原始存在状态不一致",
@@ -351,35 +352,35 @@ var chinese = map[string]string{
 
 	"snapshot exceeds %d bytes":           "快照超过 %d 字节",
 	"invalid SSH host":                    "无效的 SSH 主机名",
-	"remote command missing":              "远端未找到 tmux-notify 命令",
+	"remote command missing":              "远端未找到 tmux-ai-notify 命令",
 	"SSH or remote command failed":        "SSH 或远端命令执行失败",
 	"invalid snapshot":                    "无效的快照",
 	"invalid pane":                        "无效的窗格",
 	"auto, emoji, color, dot, title, off": "auto、emoji、color、dot、title、off",
 	"connecting":                          "连接中",
-	"Usage of tmux-notify %s:\n":          "tmux-notify %s 用法：\n",
+	"Usage of tmux-ai-notify %s:\n":       "tmux-ai-notify %s 用法：\n",
 }
 
-const usageZH = `tmux-notify — 在 tmux 中监控前台 AI 工具
+const usageZH = `tmux-ai-notify — 在 tmux 中监控前台 AI 工具
 
-  tmux-notify install                             交互选择工具和功能
-  tmux-notify install --agents codex,claude,agy [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off] [--sessions on|off]
-  tmux-notify install --upgrade [--desktop on|title|off] [--sessions on|off] [--dry-run]  仅升级已接入的工具
-  tmux-notify --version                           查看版本
-  tmux-notify uninstall                           卸载
-  tmux-notify codex add NAME [--home DIR] [--dry-run]  注册 Codex 启动器
-  tmux-notify codex remove NAME [--dry-run]       移除启动器
-  tmux-notify codex list                          列出启动器和配置目录
-  tmux-notify sessions save | list                保存或列出本机 AI 会话
-  tmux-notify sessions restore [--dry-run]        在匹配的 tmux 窗格中恢复对话
-  tmux-notify doctor                              检查 Codex 别名、钩子和窗格标题
-  tmux-notify list [ssh-host ...]                 查看本机或多台机器的状态
-  tmux-notify watch [-notify | -notify-title] [-title] [-tab dot|color|emoji] [-interval 3s] [ssh-host ...]
-  tmux-notify status                              显示本机 tmux 状态栏摘要
-  tmux-notify snapshot                            输出供 SSH 使用的本机 JSON 快照
-  tmux-notify hooks codex|claude|agy              输出钩子配置片段
-  tmux-notify hook codex|claude|agy               从标准输入读取一个钩子事件
-  tmux-notify demo                                预览示例报告
+  tmux-ai-notify install                             交互选择工具和功能
+  tmux-ai-notify install --agents codex,claude,agy [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off] [--sessions on|off]
+  tmux-ai-notify install --upgrade [--desktop on|title|off] [--sessions on|off] [--dry-run]  仅升级已接入的工具
+  tmux-ai-notify --version                           查看版本
+  tmux-ai-notify uninstall                           卸载
+  tmux-ai-notify codex add NAME [--home DIR] [--dry-run]  注册 Codex 启动器
+  tmux-ai-notify codex remove NAME [--dry-run]       移除启动器
+  tmux-ai-notify codex list                          列出启动器和配置目录
+  tmux-ai-notify sessions save | list                保存或列出本机 AI 会话
+  tmux-ai-notify sessions restore [--dry-run]        在匹配的 tmux 窗格中恢复对话
+  tmux-ai-notify doctor                              检查 Codex 别名、钩子和窗格标题
+  tmux-ai-notify list [ssh-host ...]                 查看本机或多台机器的状态
+  tmux-ai-notify watch [-notify | -notify-title] [-title] [-tab dot|color|emoji] [-interval 3s] [ssh-host ...]
+  tmux-ai-notify status                              显示本机 tmux 状态栏摘要
+  tmux-ai-notify snapshot                            输出供 SSH 使用的本机 JSON 快照
+  tmux-ai-notify hooks codex|claude|agy              输出钩子配置片段
+  tmux-ai-notify hook codex|claude|agy               从标准输入读取一个钩子事件
+  tmux-ai-notify demo                                预览示例报告
 
 主机名使用 SSH 别名。始终包含本机窗格，请把选项放在主机名前面。
 安装时按 L 切换并在确认后保存语言。可用 TMUX_NOTIFY_LANG=zh、en 或 auto 临时指定中文、英文或自动检测。`

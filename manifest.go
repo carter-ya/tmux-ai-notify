@@ -120,7 +120,11 @@ func (m manifest) validate(paths map[string]string) error {
 			var err error
 			switch key {
 			case "tmux":
-				applied, err = editBlock(rec.Original, tmuxBlock, false)
+				block := tmuxBlock
+				if filepath.Base(paths["binary"]) == oldName {
+					block = oldText(block)
+				}
+				applied, err = editBlock(rec.Original, block, false)
 			case "title":
 				applied, err = editTitle(rec.Original, nil, false)
 			default:
@@ -194,7 +198,7 @@ func checkOrphans(paths map[string]string) error {
 		// Only inspect ordinary files. Do not follow a dotfile symlink or
 		// block on a special file when checking another shell's config.
 		if info, err := os.Lstat(paths[key]); err == nil && info.Mode().IsRegular() {
-			if data, err := os.ReadFile(paths[key]); err == nil && bytes.Contains(data, []byte("# >>> tmux-notify codex >>>")) {
+			if data, err := os.ReadFile(paths[key]); err == nil && (bytes.Contains(data, []byte("# >>> tmux-ai-notify codex >>>")) || bytes.Contains(data, []byte("# >>> tmux-notify codex >>>"))) {
 				return errorf("install.json is missing but %s shows signs of a previous installation. Restore the record or review and remove the remnants before retrying", paths[key])
 			}
 		}
@@ -224,7 +228,9 @@ func checkOrphans(paths map[string]string) error {
 				return err
 			}
 			if key == "tmux" || key == "tmuxAlt" {
-				if !bytes.Contains(data, []byte(tmuxStart)) &&
+				if !bytes.Contains(data, []byte(oldText(tmuxStart))) &&
+					!bytes.Contains(data, []byte(oldText(tmuxEnd))) &&
+					!bytes.Contains(data, []byte(tmuxStart)) &&
 					!bytes.Contains(data, []byte(tmuxEnd)) &&
 					!slices.ContainsFunc(strings.Split(string(data), "\n"), isTmuxSourceCommand) {
 					continue
@@ -239,8 +245,9 @@ func checkOrphans(paths map[string]string) error {
 }
 
 func hasHook(data []byte, agent string) bool {
-	marker := "tmux-notify' hook " + agent
-	if bytes.Contains(data, []byte(marker)) {
+	marker := "tmux-ai-notify' hook " + agent
+	legacy := oldText(marker)
+	if bytes.Contains(data, []byte(marker)) || bytes.Contains(data, []byte(legacy)) {
 		return true
 	}
 	// JSON reformatters can escape characters in the command, e.g. \u0027.
@@ -250,7 +257,7 @@ func hasHook(data []byte, agent string) bool {
 		if err != nil {
 			return false
 		}
-		if s, ok := token.(string); ok && strings.Contains(s, marker) {
+		if s, ok := token.(string); ok && (strings.Contains(s, marker) || strings.Contains(s, legacy)) {
 			return true
 		}
 	}

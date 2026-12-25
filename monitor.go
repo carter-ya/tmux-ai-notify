@@ -81,7 +81,7 @@ func remote(ctx context.Context, host string) (Snapshot, error) {
 	if !destination.MatchString(host) {
 		return Snapshot{}, errorf("invalid SSH host")
 	}
-	const command = `if [ -x "$HOME/.local/bin/tmux-notify" ]; then exec "$HOME/.local/bin/tmux-notify" snapshot; else exec tmux-notify snapshot; fi`
+	const command = `if [ -x "$HOME/.local/bin/tmux-ai-notify" ]; then exec "$HOME/.local/bin/tmux-ai-notify" snapshot; elif command -v tmux-ai-notify >/dev/null; then exec tmux-ai-notify snapshot; elif [ -x "$HOME/.local/bin/tmux-notify" ]; then exec "$HOME/.local/bin/tmux-notify" snapshot; else exit 127; fi`
 	cmd := exec.CommandContext(ctx, "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "-o", "StrictHostKeyChecking=yes", "--", host, command)
 	cmd.WaitDelay = time.Second
 	var output snapshotOutput

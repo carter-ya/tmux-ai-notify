@@ -323,7 +323,7 @@ func TestTmux(t *testing.T) {
 		}
 	}
 	right, err := tmux(ctx, "show-options", "-gv", "status-right")
-	if err != nil || strings.Count(string(right), "tmux-notify status") != 1 {
+	if err != nil || strings.Count(string(right), "tmux-ai-notify status") != 1 {
 		t.Fatalf("%s %v", right, err)
 	}
 	// A background hook may inherit this pane while sleep is still active.

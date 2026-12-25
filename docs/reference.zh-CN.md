@@ -1,4 +1,4 @@
-# tmux-notify 配置与排查指南
+# tmux-ai-notify 配置与排查指南
 
 [返回快速入门](../README.zh-CN.md) · [English](reference.md) · [安全说明](../SECURITY.md)
 
@@ -17,25 +17,25 @@
 在空目录中下载并检查脚本。以下命令只预览接入 Codex 时会修改的文件。
 
 ```sh
-curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh -o tmux-notify-install.sh
-cat tmux-notify-install.sh
-sh tmux-notify-install.sh --agents codex --dry-run
+curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh -o tmux-ai-notify-install.sh
+cat tmux-ai-notify-install.sh
+sh tmux-ai-notify-install.sh --agents codex --dry-run
 ```
 
-确认后，运行 `sh tmux-notify-install.sh` 打开安装菜单。
+确认后，运行 `sh tmux-ai-notify-install.sh` 打开安装菜单。
 
-非交互环境可用 `sh tmux-notify-install.sh --agents codex,claude --tab auto` 指定接入范围。保留了脚本时，也可以直接运行 `sh tmux-notify-install.sh --upgrade` 或 `sh tmux-notify-install.sh --uninstall`。
+非交互环境可用 `sh tmux-ai-notify-install.sh --agents codex,claude --tab auto` 指定接入范围。保留了脚本时，也可以直接运行 `sh tmux-ai-notify-install.sh --upgrade` 或 `sh tmux-ai-notify-install.sh --uninstall`。
 
 ### 手动安装
 
-从 [最新稳定版](https://github.com/carter-ya/tmux-notify/releases/latest) 的 **Assets** 下载对应的安装包和 `SHA256SUMS`。可用 `uname -sm` 查看系统和架构。
+从 [最新稳定版](https://github.com/carter-ya/tmux-ai-notify/releases/latest) 的 **Assets** 下载对应的安装包和 `SHA256SUMS`。可用 `uname -sm` 查看系统和架构。
 
 | 系统与芯片 | 安装包 |
 | --- | --- |
-| macOS · Apple Silicon | `tmux-notify-darwin-arm64.tar.gz` |
-| macOS · Intel | `tmux-notify-darwin-amd64.tar.gz` |
-| Linux · x86_64 | `tmux-notify-linux-amd64.tar.gz` |
-| Linux · aarch64 / arm64 | `tmux-notify-linux-arm64.tar.gz` |
+| macOS · Apple Silicon | `tmux-ai-notify-darwin-arm64.tar.gz` |
+| macOS · Intel | `tmux-ai-notify-darwin-amd64.tar.gz` |
+| Linux · x86_64 | `tmux-ai-notify-linux-amd64.tar.gz` |
+| Linux · aarch64 / arm64 | `tmux-ai-notify-linux-arm64.tar.gz` |
 
 手动下载时，可用 `shasum -a 256 文件名`（macOS）或 `sha256sum 文件名`（Linux）与 `SHA256SUMS` 中对应行核对，一致后再解压。
 
@@ -52,7 +52,7 @@ sh tmux-notify-install.sh --agents codex --dry-run
 ### 安装菜单
 
 ```text
-  tmux-notify   选择安装内容
+  tmux-ai-notify   选择安装内容
   已包含 tmux 状态栏和快捷面板（前缀键 + N）
 
   接入工具   A 全选 / 清空
@@ -76,14 +76,14 @@ sh tmux-notify-install.sh --agents codex --dry-run
 1. **选择工具**。用 ↑/↓ 移动，空格勾选。首次至少选一个工具。按 A 只全选或清空工具。
 2. **选择提醒方式**。窗口空间足够时，菜单会预览当前选项的效果。选中标签页状态后，用 ←/→ 切换样式。上图演示了勾选系统通知后的界面。首次默认只开启标签页状态。选中任务标题会同时开启系统通知，关闭系统通知会一并隐藏标题。点击状态栏选项仅在需要设置鼠标时出现。
 3. **选择是否恢复对话**。勾选「[会话恢复](#重启后恢复对话)」可在 tmux-resurrect 重建布局时自动接回 AI 对话。安装器会检测插件，缺少插件时可先保存设置。
-4. **按 Enter 安装**。按 Esc 或 Ctrl+C 取消，不写入文件。安装后在 tmux 中重启选中的工具。使用 Codex 时，**新开一个 tmux 窗格，直接输入 `codex`**，再用 `/hooks` 核对并信任 tmux-notify 的命令。
+4. **按 Enter 安装**。按 Esc 或 Ctrl+C 取消，不写入文件。安装后在 tmux 中重启选中的工具。使用 Codex 时，**新开一个 tmux 窗格，直接输入 `codex`**，再用 `/hooks` 核对并信任 tmux-ai-notify 的命令。
 
 ### 修改设置或追加工具
 
 在任意目录运行下面的命令，也可以再次双击 **安装.command** 或运行 `./install.sh`。
 
 ```sh
-~/.local/bin/tmux-notify install
+~/.local/bin/tmux-ai-notify install
 ```
 
 选择页显示已接入并保留的工具，以及可以新增的工具。原来的提醒设置会自动带入。**只想改提醒方式时，不用重新勾选工具**，调整后按 Enter 保存。要移除已接入的工具，先卸载再重新选择。
@@ -106,10 +106,10 @@ sh tmux-notify-install.sh --agents codex --dry-run
 - 未找到的命令会跳过。没有可接入的 Agent 时不安装、不创建配置。只在显式选择的 Agent 配置中合并 hooks，保留其他处理器。
 - `--desktop on` 开启系统通知，`--desktop title` 同时显示任务标题，`--desktop off` 关闭通知。
 - `--sessions on` 启用会话恢复，`--sessions off` 关闭。升级时省略此选项会沿用之前的选择。
-- 脚本也能追加接入，例如 `~/.local/bin/tmux-notify install --agents agy`。只有显式指定 `--tab` 才会变更原来的 Tab 模式。
+- 脚本也能追加接入，例如 `~/.local/bin/tmux-ai-notify install --agents agy`。只有显式指定 `--tab` 才会变更原来的 Tab 模式。
 - 重新启动选中的 CLI。**Codex 要求在 `/hooks` 中审核并信任新增命令**。安装程序不会代为授信。已有 tmux 服务会尝试立即加载当前实例，新服务从配置文件自动加载。
-- `--dry-run` 按用途列出预计创建、修改或删除的文件。安装记录和原文件备份保存在 `~/.local/share/tmux-notify/install.json`，权限为 0600，可能含原配置中的敏感值，请勿分享。卸载前请保留该文件。
-- 安装二进制为 `~/.local/bin/tmux-notify`，不会修改 shell 的 PATH。没有在后台启动常驻服务。
+- `--dry-run` 按用途列出预计创建、修改或删除的文件。安装记录和原文件备份保存在 `~/.local/share/tmux-ai-notify/install.json`，权限为 0600，可能含原配置中的敏感值，请勿分享。卸载前请保留该文件。
+- 安装二进制为 `~/.local/bin/tmux-ai-notify`，不会修改 shell 的 PATH。没有在后台启动常驻服务。
 - 安装前会检查文件格式及冲突，遇到符号链接或无法安全合并的文件会停止。
 
 ### 升级与配置迁移
@@ -119,7 +119,7 @@ sh tmux-notify-install.sh --agents codex --dry-run
 ```sh
 ./install.sh --upgrade --dry-run
 ./install.sh --upgrade
-~/.local/bin/tmux-notify --version
+~/.local/bin/tmux-ai-notify --version
 ```
 
 程序版本来自 `VERSION`，安装时写入 `install.json` 的 `AppVersion`。记录中的 `Version` 表示安装记录格式。没有 `AppVersion` 的旧版安装也可以直接升级，无需先卸载。
@@ -127,17 +127,17 @@ sh tmux-notify-install.sh --agents codex --dry-run
 已有安装记录时，升级会原样保留 tmux 配置段内的自定义设置、注释和空行。需要在插件加载前生效的选项可以写在 `source-file` 之前，例如下面的旧版鼠标兼容设置。
 
 ```tmux
-# >>> tmux-notify >>>
+# >>> tmux-ai-notify >>>
 set -g @tmux_notify_legacy_mouse on
-source-file -q ~/.local/share/tmux-notify/tmux.conf
-# <<< tmux-notify <<<
+source-file -q ~/.local/share/tmux-ai-notify/tmux.conf
+# <<< tmux-ai-notify <<<
 ```
 
 卸载时只移除上面的两行标记和插件加载命令。请保留一对完整标记和段内唯一的原始加载命令。遇到标记不配对、加载命令缺失、改写或重复时，安装器会在写入前停止并提示如何修复。
 
 在第二条加载命令末尾加 `# 说明` 仍会加载两次。请删除多余的命令，或在行首加 `#` 注释掉整行，再重试。安装器按行检查直接加载插件的命令，无法判断动态生成的路径或跨行命令是否重复。
 
-升级 Codex 接入时，安装器会根据安装记录恢复旧版替换的全局标题，保留你后来修改或删除的标题设置。已运行的 Codex 需重启才能读取恢复后的配置。在 tmux 新窗格中输入 `codex`，打开 `/hooks` 查看并审核变更。新版为每个 Codex 事件设置独立的 `statusMessage`，例如 `tmux-notify · Session Start`。升级只替换与旧版格式一致的受管条目，保留手动设置的名称、超时时间及其他命令。
+升级 Codex 接入时，安装器会根据安装记录恢复旧版替换的全局标题，保留你后来修改或删除的标题设置。已运行的 Codex 需重启才能读取恢复后的配置。在 tmux 新窗格中输入 `codex`，打开 `/hooks` 查看并审核变更。新版为每个 Codex 事件设置独立的 `statusMessage`，例如 `tmux-ai-notify · Session Start`。升级只替换与旧版格式一致的受管条目，保留手动设置的名称、超时时间及其他命令。
 
 #### 下载进度与纯文本输出
 
@@ -148,7 +148,7 @@ source-file -q ~/.local/share/tmux-notify/tmux.conf
 重定向到文件或管道时自动使用纯文本。要在终端中关闭颜色、图标和进度条，可在管道右侧设置 `NO_COLOR`。
 
 ```sh
-curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | NO_COLOR=1 sh -s -- --upgrade
+curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | NO_COLOR=1 sh -s -- --upgrade
 ```
 
 ### 手动卸载
@@ -169,7 +169,7 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | NO_COLOR=1 sh -s
 
 ## 语言设置
 
-在安装菜单按 **L** 切换中英文，按 **Enter** 确认。只有手动切换并成功保存后，安装器才会把选择写入 `~/.local/share/tmux-notify/language`。取消和 `--dry-run` 都不会写入。后续命令、面板、通知、升级和卸载会沿用这个选择。卸载完成后会删除偏好。
+在安装菜单按 **L** 切换中英文，按 **Enter** 确认。只有手动切换并成功保存后，安装器才会把选择写入 `~/.local/share/tmux-ai-notify/language`。取消和 `--dry-run` 都不会写入。后续命令、面板、通知、升级和卸载会沿用这个选择。卸载完成后会删除偏好。
 
 切换语言后要立即全选，请按 **Ctrl+A**。菜单会把连续输入的 `AL`、`LA`、`LL`（不区分大小写）当作可能粘贴的文字，撤销刚才的快捷键操作并忽略回车。按 **↑** 或 **↓** 即可继续。
 
@@ -190,14 +190,14 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | NO_COLOR=1 sh -s
 会话和每个文件内都按 `LANGUAGE`（冒号分隔的首个非空项）、`LC_ALL`、`LC_MESSAGES`、`LANG` 的顺序取值。只读取直接赋值，不执行配置文件中的命令。`zh`、`zh_CN.UTF-8`、`zh-Hans` 等显示简体中文，其他值（含 C、POSIX）或未检测到语言时显示英文。
 
 ```sh
-TMUX_NOTIFY_LANG=zh ~/.local/bin/tmux-notify list
-TMUX_NOTIFY_LANG=en ~/.local/bin/tmux-notify demo
-curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | TMUX_NOTIFY_LANG=zh sh
+TMUX_NOTIFY_LANG=zh ~/.local/bin/tmux-ai-notify list
+TMUX_NOTIFY_LANG=en ~/.local/bin/tmux-ai-notify demo
+curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | TMUX_NOTIFY_LANG=zh sh
 ```
 
 在 shell 中执行 `export TMUX_NOTIFY_LANG=zh` 可指定后续命令的语言。已经运行的 tmux 服务有自己的环境。执行 `tmux set-environment -g TMUX_NOTIFY_LANG zh` 后重新打开面板，后续系统通知也会使用中文。要长期保留，在 tmux 配置中加入 `set-environment -g TMUX_NOTIFY_LANG zh`。将 `zh` 换成 `en` 可切换到英文。
 
-[文档站](https://carter-ya.github.io/tmux-notify/)默认显示英文。点击页眉的语言按钮可切换中英文，浏览器会记住你的选择。网页和终端各自设置。窗口名、任务标题、状态标识、钩子配置和 SSH 快照不随界面语言变化。
+[文档站](https://carter-ya.github.io/tmux-ai-notify/)默认显示英文。点击页眉的语言按钮可切换中英文，浏览器会记住你的选择。网页和终端各自设置。窗口名、任务标题、状态标识、钩子配置和 SSH 快照不随界面语言变化。
 
 ## 状态栏与快捷面板
 
@@ -214,7 +214,7 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | TMUX_NOTIFY_LANG
 
 ### 统计范围与配置文件
 
-- tmux 状态栏按当前 session 汇总所有窗口。`❯_ ? 7` 表示检测到 7 个尚未识别状态的 AI 窗格，可用 `~/.local/bin/tmux-notify list` 查看说明。在全局 status-right 前添加摘要，设置全局刷新间隔为两秒、右侧宽度至少 80。已有会话局部覆盖时保留该会话的设置，因此自定义 status-right 的会话可能不会显示摘要。
+- tmux 状态栏按当前 session 汇总所有窗口。`❯_ ? 7` 表示检测到 7 个尚未识别状态的 AI 窗格，可用 `~/.local/bin/tmux-ai-notify list` 查看说明。在全局 status-right 前添加摘要，设置全局刷新间隔为两秒、右侧宽度至少 80。已有会话局部覆盖时保留该会话的设置，因此自定义 status-right 的会话可能不会显示摘要。
 - 手动运行 `status`、`list` 或 `watch` 显示整个 tmux 服务的状态，在 tmux 外默认读取默认服务。用 `TMUX_NOTIFY_SOCKET=/path/to/socket` 指定其他服务。安装和卸载只刷新当前服务，其他已运行的服务需分别重新加载或下次启动时生效。
 - 默认配置入口是 `~/.tmux.conf`。若它不存在且已使用 XDG 的 `tmux/tmux.conf`，安装器沿用该文件。配置内容可见 [tmux.conf](../examples/tmux.conf)。
 
@@ -223,9 +223,9 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | TMUX_NOTIFY_LANG
 设置 `NO_COLOR=1` 可关闭颜色，终端中的状态符号和任务名仍会显示。手动执行 `status` 时保留纯文本。将 `list`、`watch` 输出重定向到文件或管道时，沿用原有纯文本列，不读取任务名索引，也不输出标题和项目目录。
 
 ```sh
-~/.local/bin/tmux-notify demo
-~/.local/bin/tmux-notify list
-~/.local/bin/tmux-notify watch
+~/.local/bin/tmux-ai-notify demo
+~/.local/bin/tmux-ai-notify list
+~/.local/bin/tmux-ai-notify watch
 ```
 
 - **终端列表** 用 `list` 查看一次，`watch` 持续刷新。只看本机时隐藏 HOST，查询多台机器时显示 HOST。只有本机窗格显示任务名，窄终端会把任务名放在下一行。
@@ -246,7 +246,7 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | TMUX_NOTIFY_LANG
 
 默认情况下，终端获得键盘焦点并连续查看已完成的窗格 **10 秒** 后，`✓ DONE` 在状态栏下次刷新时变为 `○ IDLE`。切换 Tab、会话、窗口或窗格，进入复制模式，或弹窗使窗格失去焦点，都会在恢复查看后重新计时。各客户端独立计时，任一客户端看满时长即可。下次任务完成会重新提醒。手动执行 `list`、`watch` 或 `snapshot` 不会把结果标为已读。
 
-重启系统或重建 tmux 服务后，tmux-notify 会忽略当前服务启动前的 Codex 事件。对于 Claude Code 和 agy，程序会根据时间戳过滤服务启动前的完成记录。即使恢复窗格时丢失了已读标记，这些旧结果也不会再次显示为 `DONE`。此规则也适用于上次未读的结果。新任务完成后照常提醒。
+重启系统或重建 tmux 服务后，tmux-ai-notify 会忽略当前服务启动前的 Codex 事件。对于 Claude Code 和 agy，程序会根据时间戳过滤服务启动前的完成记录。即使恢复窗格时丢失了已读标记，这些旧结果也不会再次显示为 `DONE`。此规则也适用于上次未读的结果。新任务完成后照常提醒。
 
 断开并重新连接同一个 tmux 服务会保留原有的已读和未读状态。tmux 的启动时间只精确到秒，因此启动当秒的完成记录也会保留。
 
@@ -256,7 +256,7 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | TMUX_NOTIFY_LANG
 - 如果会话自己的钩子覆盖了插件的焦点或切换钩子，该会话会暂停自动已读，其他会话不受影响。恢复钩子后，切到其他终端 Tab 再切回来即可重新计时。
 - 打开本插件的弹窗会重置当前客户端的计时。多个客户端同时聚焦同一窗格时，如果其中一个打开第三方弹窗，tmux 可能仍报告窗格处于聚焦状态，该客户端的计时可能继续。需要完全避免这种误判时，可关闭自动已读。
 
-要调整时长，可在 tmux 配置的 `# >>> tmux-notify >>>` 之前加入以下设置。单位为秒，设为 `0` 仅保留手动已读。
+要调整时长，可在 tmux 配置的 `# >>> tmux-ai-notify >>>` 之前加入以下设置。单位为秒，设为 `0` 仅保留手动已读。
 
 ```tmux
 set -g @tmux_notify_done_timeout 10
@@ -290,14 +290,14 @@ set -g @tmux_notify_done_timeout 10
 
 首次刷新不补发已有提醒。之后，每个已连接的普通终端客户端独立监控该 tmux 服务的所有会话。一次刷新有多条新提醒时合并为一条，优先显示等待输入的窗格，并在标题中注明总数。状态在两次刷新之间短暂出现时可能漏报。
 
-如果有多个 Tab 连接同一个服务，想只收到一份通知，可在安装器中关闭系统通知，在 **tmux 外** 的一个终端 Tab 中运行 `~/.local/bin/tmux-notify watch -notify`。也可以[同时监控多台机器](#本机汇总多台机器)。
+如果有多个 Tab 连接同一个服务，想只收到一份通知，可在安装器中关闭系统通知，在 **tmux 外** 的一个终端 Tab 中运行 `~/.local/bin/tmux-ai-notify watch -notify`。也可以[同时监控多台机器](#本机汇总多台机器)。
 
 #### 测试终端权限
 
 在 tmux 外执行以下命令，随后切换到其他应用。
 
 ```sh
-sleep 3 && printf '\033]9;tmux-notify 测试通知\007'
+sleep 3 && printf '\033]9;tmux-ai-notify 测试通知\007'
 ```
 
 如果没有弹出通知，先在系统设置中允许终端发送通知，再检查终端设置。
@@ -339,7 +339,7 @@ sleep 3 && printf '\033]9;tmux-notify 测试通知\007'
 
 #### 看不到标题时
 
-1. 在运行 Agent 的机器上执行 `~/.local/bin/tmux-notify --version`，确认版本不低于 0.2.4。使用 SSH 时，本地升级不会更新远端。可在远端运行 `curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --upgrade --tab auto`。
+1. 在运行 Agent 的机器上执行 `~/.local/bin/tmux-ai-notify --version`，确认版本不低于 0.2.4。使用 SSH 时，本地升级不会更新远端。可在远端运行 `curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh -s -- --upgrade --tab auto`。
 2. 在该机器的 tmux 内执行 `tmux show -gv @tn_tab`，确认模式为 `auto`、`emoji` 或 `title`。检查当前会话状态栏是否启用并包含状态摘要。若 `set-titles`、其他插件或手动标签名覆盖了标题，请先排除这些设置的影响。
 3. [iTerm2 的 Profiles → General](https://iterm2.com/documentation-preferences-profiles-general.html) 中允许应用修改标题，并在 Title 中包含 Session Name。[Warp](https://docs.warp.dev/terminal/windows/tabs/) 若覆盖标题，请在本机 Warp 的 shell 中先执行 `export WARP_DISABLE_AUTO_TITLE=true`，再连接 SSH。
 4. 同一服务有多个客户端时，程序优先使用各客户端提供的终端类型，缺失时从会话环境推断，圆点可能无法识别。控制模式、嵌套 tmux 和不支持 OSC 0 的终端可能无法显示标题。
@@ -350,9 +350,9 @@ sleep 3 && printf '\033]9;tmux-notify 测试通知\007'
 
 ### 排查 Codex
 
-在出现问题的机器上运行 `~/.local/bin/tmux-notify doctor`，再到 Codex 的 `/hooks` 中检查授权。
+在出现问题的机器上运行 `~/.local/bin/tmux-ai-notify doctor`，再到 Codex 的 `/hooks` 中检查授权。
 
-`tmux-notify doctor` 优先列出标题异常的窗格，显示 `会话:窗口.窗格`、窗格编号、运行状态和标题检查结果。根据表格下方的命令可在 tmux 内跳转到首个异常窗格。如果设置了 `TMUX_NOTIFY_SOCKET`，请在连接到该服务的客户端内执行提示中的 `tmux -S …` 命令。交互终端还会显示窗口名和项目目录名，重定向输出时省略这两项。诊断不打印对话标题或线程 ID。
+`tmux-ai-notify doctor` 优先列出标题异常的窗格，显示 `会话:窗口.窗格`、窗格编号、运行状态和标题检查结果。根据表格下方的命令可在 tmux 内跳转到首个异常窗格。如果设置了 `TMUX_NOTIFY_SOCKET`，请在连接到该服务的客户端内执行提示中的 `tmux -S …` 命令。交互终端还会显示窗口名和项目目录名，重定向输出时省略这两项。诊断不打印对话标题或线程 ID。
 
 配置检查会列出启动文件和各目录的钩子命令，无法确认当前 shell 是否应用了别名，也无法代替你审核钩子。
 
@@ -371,17 +371,17 @@ command codex -c 'tui.terminal_title=["spinner","status","thread-id"]'
 如果你用 `qwen-codex` 等命令启动 Codex，在已安装 Codex 集成的机器上运行以下命令。请把路径换成启动器实际使用的 `CODEX_HOME`。如果使用默认目录，省略 `--home` 即可。
 
 ```sh
-~/.local/bin/tmux-notify codex add qwen-codex --home ~/.local/share/codex-qwen --dry-run
-~/.local/bin/tmux-notify codex add qwen-codex --home ~/.local/share/codex-qwen
-~/.local/bin/tmux-notify codex list
-~/.local/bin/tmux-notify doctor
+~/.local/bin/tmux-ai-notify codex add qwen-codex --home ~/.local/share/codex-qwen --dry-run
+~/.local/bin/tmux-ai-notify codex add qwen-codex --home ~/.local/share/codex-qwen
+~/.local/bin/tmux-ai-notify codex list
+~/.local/bin/tmux-ai-notify doctor
 ```
 
-**新开 tmux 窗格**，用 `type qwen-codex` 确认别名生效，运行 `qwen-codex`，再在 `/hooks` 中审核并信任 tmux-notify 命令。已运行的会话需要重启才能使用新标题。
+**新开 tmux 窗格**，用 `type qwen-codex` 确认别名生效，运行 `qwen-codex`，再在 `/hooks` 中审核并信任 tmux-ai-notify 命令。已运行的会话需要重启才能使用新标题。
 
 - 启动器名称应为单个命令名，不能使用 Bash 或 Zsh 的保留字，例如 `if`、`do`。启动器需要透传 `-c` 参数，前台进程需显示为 `codex`。`--home` 只指定钩子和会话索引所在目录，不会改变启动器的环境或模型。保留已有同名别名和函数，必要时请在自己的启动命令中加入上面的标题参数。
-- 两个启动器可分别注册到同一目录，例如 `tmux-notify codex add codex-qwen --home ~/.local/share/codex-qwen`。指向同一实际目录的启动器共用一份钩子和会话索引。若目标文件已由其他工具接入（例如 agy），注册会在写入前停止。安装记录包含原配置备份，请勿分享。
-- 用 `tmux-notify codex remove qwen-codex` 移除注册，可加 `--dry-run` 预览。要更换目录，先移除再注册。最后一个引用该额外目录的启动器移除后，工具清理自己添加的钩子。默认 Codex 集成不受影响。`install --upgrade` 和 `uninstall` 也会处理已注册的启动器。
+- 两个启动器可分别注册到同一目录，例如 `tmux-ai-notify codex add codex-qwen --home ~/.local/share/codex-qwen`。指向同一实际目录的启动器共用一份钩子和会话索引。若目标文件已由其他工具接入（例如 agy），注册会在写入前停止。安装记录包含原配置备份，请勿分享。
+- 用 `tmux-ai-notify codex remove qwen-codex` 移除注册，可加 `--dry-run` 预览。要更换目录，先移除再注册。最后一个引用该额外目录的启动器移除后，工具清理自己添加的钩子。默认 Codex 集成不受影响。`install --upgrade` 和 `uninstall` 也会处理已注册的启动器。
 
 #### Codex 标题和状态判断
 
@@ -403,9 +403,9 @@ Codex 自动审批或[等待后台命令](https://github.com/openai/codex/blob/r
 
 | 生成命令 | 合并位置 | 用途 |
 | --- | --- | --- |
-| `~/.local/bin/tmux-notify hooks codex` | `~/.codex/hooks.json` 或 CODEX_HOME 下的 hooks.json | 按 session_id 补充审批、完成等事件 |
-| `~/.local/bin/tmux-notify hooks claude` | `~/.claude/settings.json` 的 hooks | 请求、工具调用、审批、完成、失败和退出 |
-| `~/.local/bin/tmux-notify hooks agy` | `~/.gemini/config/hooks.json` 的顶层 tmux-notify 键 | SessionStart、PreInvocation、PreToolUse、PostToolUse 和 Stop |
+| `~/.local/bin/tmux-ai-notify hooks codex` | `~/.codex/hooks.json` 或 CODEX_HOME 下的 hooks.json | 按 session_id 补充审批、完成等事件 |
+| `~/.local/bin/tmux-ai-notify hooks claude` | `~/.claude/settings.json` 的 hooks | 请求、工具调用、审批、完成、失败和退出 |
+| `~/.local/bin/tmux-ai-notify hooks agy` | `~/.gemini/config/hooks.json` 的顶层 tmux-ai-notify 键 | SessionStart、PreInvocation、PreToolUse、PostToolUse 和 Stop |
 
 在 CLI 内通过 `/hooks` 检查加载结果。Codex 新增或修改的 hooks 需要手动审核信任。可查阅 [Codex hooks](https://developers.openai.com/codex/hooks/)、[Claude Code hooks](https://code.claude.com/docs/en/hooks) 和 [Antigravity hooks](https://antigravity.google/docs/hooks/?tab=cli)。
 
@@ -417,15 +417,15 @@ Claude 和 agy 的 hooks 会核对 TMUX_PANE 与前台命令，识别原生命�
 
 agy 的 `Stop` 事件中，错误和超出调用或 Token 上限映射到 ERROR，`USER_CANCELED` 映射到 IDLE。如果取消时未收到相应事件，状态可能停留在 RUN 或 WAIT。
 
-主会话发出完成事件后，如果输入光标下方仍有带圆点和计时的 `Agent(...)` 任务行，tmux-notify 会继续显示 RUN。任务行消失后，按最新的 hook 事件和已读记录显示状态。若窗格太窄，任务行被截断或换行，可能仍会提前显示 DONE。
+主会话发出完成事件后，如果输入光标下方仍有带圆点和计时的 `Agent(...)` 任务行，tmux-ai-notify 会继续显示 RUN。任务行消失后，按最新的 hook 事件和已读记录显示状态。若窗格太窄，任务行被截断或换行，可能仍会提前显示 DONE。
 
 ## 重启后恢复对话
 
-[tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect) 保存并重建布局，tmux-notify 在对应窗格中用原 ID 打开对话，等待你继续输入。不会重放提示词、历史命令或中断的任务。默认关闭此集成。
+[tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect) 保存并重建布局，tmux-ai-notify 在对应窗格中用原 ID 打开对话，等待你继续输入。不会重放提示词、历史命令或中断的任务。默认关闭此集成。
 
 ### 启用和验证
 
-**已加载 tmux-resurrect 时**，运行 `~/.local/bin/tmux-notify install`，勾选「会话恢复」并按 Enter 保存即可。也可运行 `~/.local/bin/tmux-notify install --sessions on`。从旧版升级时，在新源码或安装包目录运行 `./install.sh --upgrade --sessions on`，再重启正在使用的 Agent，让标题和钩子生效。
+**已加载 tmux-resurrect 时**，运行 `~/.local/bin/tmux-ai-notify install`，勾选「会话恢复」并按 Enter 保存即可。也可运行 `~/.local/bin/tmux-ai-notify install --sessions on`。从旧版升级时，在新源码或安装包目录运行 `./install.sh --upgrade --sessions on`，再重启正在使用的 Agent，让标题和钩子生效。
 
 **未检测到 tmux-resurrect 时**，勾选「会话恢复」并保存，或用 `--sessions on --dry-run` 预览安装步骤。安装器不会下载插件。按下列两种方式任选一种，配置文件路径以安装器显示的为准。本文以 `~/.tmux.conf` 和默认前缀键 **Ctrl+b** 为例。
 
@@ -475,14 +475,14 @@ set -g @plugin 'tmux-plugins/tmux-continuum'
 set -g @continuum-save-interval '5'
 set -g @continuum-restore 'on'
 
-# >>> tmux-notify >>>
-source-file -q ~/.local/share/tmux-notify/tmux.conf
-# <<< tmux-notify <<<
+# >>> tmux-ai-notify >>>
+source-file -q ~/.local/share/tmux-ai-notify/tmux.conf
+# <<< tmux-ai-notify <<<
 
 run '~/.tmux/plugins/tpm/tpm'
 ```
 
-tmux-notify 需要在恢复窗格前注册对话恢复命令。请把上例中以 `# >>> tmux-notify >>>` 开头的整段配置放在运行 TPM 的命令之前。手动加载插件时，将它放在运行 `continuum.tmux` 的命令之前。如果使用 TPM，请重新加载配置，按前缀键再按 **Shift+i** 安装新增的插件。
+tmux-ai-notify 需要在恢复窗格前注册对话恢复命令。请把上例中以 `# >>> tmux-ai-notify >>>` 开头的整段配置放在运行 TPM 的命令之前。手动加载插件时，将它放在运行 `continuum.tmux` 的命令之前。如果使用 TPM，请重新加载配置，按前缀键再按 **Shift+i** 安装新增的插件。
 
 安装器只会自动移动紧跟在独立加载命令后的原始配置段。遇到自定义配置或条件加载时，它会保留原顺序。如果已开启自动恢复，但安装器无法确认加载顺序，它会在安装结果中提示检查配置文件。
 
@@ -490,8 +490,8 @@ tmux-notify 需要在恢复窗格前注册对话恢复命令。请把上例中�
 
 请勿同时启用其他 AI 恢复插件，也不要在 `@resurrect-processes` 中添加这些 Agent 或使用 `:all:`。
 
-1. 运行 `tmux show-options -gqv @tn_sessions`。输出 `1` 表示已注册。若为 `conflict`，请检查 `@resurrect-hook-post-save-all`、`@resurrect-hook-pre-restore-all` 和 `@resurrect-hook-post-restore-all`。工具会保留其他插件的钩子。要禁用，在安装菜单取消勾选或运行 `~/.local/bin/tmux-notify install --sessions off`。尚未通过安装器明确设置开关时，仍沿用已有的 `@tmux_notify_sessions` 设置。
-2. 打开对话，按前缀键再按 **Ctrl+s** 保存。若自定义了 tmux-resurrect 的保存或恢复键，请使用安装结果显示的按键。用 `~/.local/bin/tmux-notify sessions list` 核对时间、窗格、启动器和目录。关机前可再保存一次。
+1. 运行 `tmux show-options -gqv @tn_sessions`。输出 `1` 表示已注册。若为 `conflict`，请检查 `@resurrect-hook-post-save-all`、`@resurrect-hook-pre-restore-all` 和 `@resurrect-hook-post-restore-all`。工具会保留其他插件的钩子。要禁用，在安装菜单取消勾选或运行 `~/.local/bin/tmux-ai-notify install --sessions off`。尚未通过安装器明确设置开关时，仍沿用已有的 `@tmux_notify_sessions` 设置。
+2. 打开对话，按前缀键再按 **Ctrl+s** 保存。若自定义了 tmux-resurrect 的保存或恢复键，请使用安装结果显示的按键。用 `~/.local/bin/tmux-ai-notify sessions list` 核对时间、窗格、启动器和目录。关机前可再保存一次。
 3. 重启后，用相同的 tmux 套接字路径启动服务。如未开启自动恢复，按前缀键再按 **Ctrl+r**。定时保存要求开启状态栏并将 `status-interval` 设为正数，存在多个服务时可能跳过自动操作。
 
 ### 手动恢复和限制
@@ -499,20 +499,20 @@ tmux-notify 需要在恢复窗格前注册对话恢复命令。请把上例中�
 已有其他布局恢复方式时，也可单独使用以下命令。手动保存只记录对话映射。重建相同布局后，先用 `--dry-run` 预览。手动恢复会在新窗格启动 Agent，并把它换到目标位置。原 Bash 或 Zsh 终端连同未提交的输入保留在同一会话下的独立窗口中，命令会显示窗口编号。
 
 ```sh
-~/.local/bin/tmux-notify sessions save
-~/.local/bin/tmux-notify sessions list
-~/.local/bin/tmux-notify sessions restore --dry-run
-~/.local/bin/tmux-notify sessions restore
+~/.local/bin/tmux-ai-notify sessions save
+~/.local/bin/tmux-ai-notify sessions list
+~/.local/bin/tmux-ai-notify sessions restore --dry-run
+~/.local/bin/tmux-ai-notify sessions restore
 ```
 
 - 插件触发的恢复仅在重建布局时新建的普通 Bash 或 Zsh 窗格中启动 Agent，不向现有终端发送按键，且要求保存时的布局文件仍与 tmux-resurrect 的 `last` 一致。手动和自动记录分开保存，列表和手动恢复读取最新一份。没有可识别对话时保留原记录。
 - 会话名、窗口和窗格编号、工作目录必须匹配。复制模式、同步输入、已识别为打开的对话会跳过。恢复依赖本机仍有原对话数据、有效登录和可执行的 CLI。
 - Codex 用窗格标题中的线程 ID，缩写须在钩子缓存和已配置的索引中唯一。多个对话可共用项目目录。[自定义启动器](#注册自定义-codex-启动器) 需在 PATH 中，且能从会话索引唯一确定启动器及 `CODEX_HOME`。索引损坏或超出 8 MiB 上限时，跳过无法验证的 Codex 会话，其他工具仍可保存。Claude Code 和 agy 需要收到带有效 ID 的前台主会话事件，进程更换后需等待新事件。恢复时使用安装记录中的 Codex 和 Claude 配置目录。
-- 本机记录在 `~/.local/share/tmux-notify/sessions/`，权限为 `0600`，含路径、窗格位置、完整 ID 和启动器信息，不含提示词、输出或原始命令行。卸载后仍保留，可按需删除。本机进程参数和 tmux 窗格的启动命令可能包含会话 ID。tmux-resurrect 自己保存的布局可能含命令参数，请妥善保管。
+- 本机记录在 `~/.local/share/tmux-ai-notify/sessions/`，权限为 `0600`，含路径、窗格位置、完整 ID 和启动器信息，不含提示词、输出或原始命令行。卸载后仍保留，可按需删除。本机进程参数和 tmux 窗格的启动命令可能包含会话 ID。tmux-resurrect 自己保存的布局可能含命令参数，请妥善保管。
 
 ## 本机汇总多台机器
 
-每台远端都要安装与其系统和架构匹配的 tmux-notify，并确保非交互 SSH 能找到 tmux。先按平常方式确认 SSH 主机身份和登录方式。下面用 dev-box、build-box 代表你自己在 SSH 配置中的主机别名。
+每台远端都要安装与其系统和架构匹配的 tmux-ai-notify，并确保非交互 SSH 能找到 tmux。先按平常方式确认 SSH 主机身份和登录方式。下面用 dev-box、build-box 代表你自己在 SSH 配置中的主机别名。
 
 ```text
 ❯_ WAIT 1  RUN 2  DONE 1  IDLE 1
@@ -528,18 +528,18 @@ STATE      HOST       AGENT    PANE  SESSION:WIN.PANE  窗口名 · 标题 / 项
 上例中，先到 dev-box 处理 infra 会话。已经在该机器的 tmux 中时，可用 `tmux switch-client -t 'infra:2.0'` 跳转。不同机器的 %2 是两个独立窗格。
 
 ```sh
-~/.local/bin/tmux-notify list dev-box build-box
-~/.local/bin/tmux-notify watch -interval 5s dev-box build-box
+~/.local/bin/tmux-ai-notify list dev-box build-box
+~/.local/bin/tmux-ai-notify watch -interval 5s dev-box build-box
 ```
 
-本机始终包含在内。每台机器独立刷新，默认间隔 3 秒，单次查询超时 5 秒。通过 SSH 非交互调用远端 `~/.local/bin/tmux-notify snapshot`，也支持远端 PATH 中的同名命令。如果远端快照缺少有效会话名或形如 `2.0` 的窗口与窗格编号，整台主机的结果会被排除。连接失败、程序缺失或返回数据有误时，汇总中显示 OFFLINE，列表单独说明。不会自动接受新主机密钥。频繁重连时可在 SSH 配置里启用连接复用。
+本机始终包含在内。每台机器独立刷新，默认间隔 3 秒，单次查询超时 5 秒。通过 SSH 非交互调用远端 `~/.local/bin/tmux-ai-notify snapshot`，也支持远端 PATH 中的同名命令。如果远端快照缺少有效会话名或形如 `2.0` 的窗口与窗格编号，整台主机的结果会被排除。连接失败、程序缺失或返回数据有误时，汇总中显示 OFFLINE，列表单独说明。不会自动接受新主机密钥。频繁重连时可在 SSH 配置里启用连接复用。
 
 在 **tmux 外** 的独立终端 Tab 里加 `-title`，标题会汇总各状态数量，再列出等待或出错的机器，例如 `!2 ⠋3 ✓4 dev-box, build-box`。标题每 500 毫秒更新运行符号，`-interval` 控制列表与 SSH 查询的刷新间隔。交互式 `watch` 不回显按键或粘贴内容，按 Ctrl+C 退出并恢复终端。
 
 ```sh
-~/.local/bin/tmux-notify watch -title dev-box build-box
-~/.local/bin/tmux-notify watch -tab emoji dev-box build-box  # 标题开头加彩色圆点
-~/.local/bin/tmux-notify watch -tab dot dev-box build-box   # 也支持 -tab color
+~/.local/bin/tmux-ai-notify watch -title dev-box build-box
+~/.local/bin/tmux-ai-notify watch -tab emoji dev-box build-box  # 标题开头加彩色圆点
+~/.local/bin/tmux-ai-notify watch -tab dot dev-box build-box   # 也支持 -tab color
 ```
 
 该选项发送 OSC 0，只更新正在运行 watch 的终端页。退出时发送空标题，实际恢复行为取决于终端设置。即使终端不显示动态标题，列表依然可用。
@@ -549,14 +549,14 @@ STATE      HOST       AGENT    PANE  SESSION:WIN.PANE  窗口名 · 标题 / 项
 `watch` 检测到 [iTerm2 3.5.0](https://iterm2.com/downloads.html) 或更新版本时使用富通知。若版本更早或无法识别，则自动发送 OSC 9 单行通知。
 
 ```sh
-~/.local/bin/tmux-notify watch -notify dev-box build-box
+~/.local/bin/tmux-ai-notify watch -notify dev-box build-box
 ```
 
 ## 数据与隐私
 
-工具从 hook 输入中读取状态和对话识别所需的字段。Codex 原生 hook 在用户缓存目录的 `tmux-notify/codex/` 中以完整线程 ID 为文件名记录状态，SessionEnd 尝试清除。Claude 和 agy 使用窗格选项 `@tmux_notify` 记录状态，使用 `@tn_session` 暂存对话 ID 和前台进程标识。恢复布局期间，`@tn_before_restore` 暂存原窗格编号和已识别的 Codex 标题及进程标识，恢复后钩子读取并清除这条记录。SSH 快照包含会话名、窗口与窗格编号、Agent 名和状态，不包含标题、线程 ID、提示词、命令参数或输出。会话名本身可能含项目名。
+工具从 hook 输入中读取状态和对话识别所需的字段。Codex 原生 hook 在用户缓存目录的 `tmux-ai-notify/codex/` 中以完整线程 ID 为文件名记录状态，SessionEnd 尝试清除。Claude 和 agy 使用窗格选项 `@tmux_notify` 记录状态，使用 `@tn_session` 暂存对话 ID 和前台进程标识。恢复布局期间，`@tn_before_restore` 暂存原窗格编号和已识别的 Codex 标题及进程标识，恢复后钩子读取并清除这条记录。SSH 快照包含会话名、窗口与窗格编号、Agent 名和状态，不包含标题、线程 ID、提示词、命令参数或输出。会话名本身可能含项目名。
 
-tmux 在本地检查 Codex 的交互表单和 agy 完成事件后的后台任务行。如果首个匹配的 agy 任务行在光标所在行或上方，tmux-notify 会在本机内存中检查光标下方的可见行。它不会读取滚动历史，也不会把屏幕文本写入粘贴缓冲区、日志或 SSH 快照。
+tmux 在本地检查 Codex 的交互表单和 agy 完成事件后的后台任务行。如果首个匹配的 agy 任务行在光标所在行或上方，tmux-ai-notify 会在本机内存中检查光标下方的可见行。它不会读取滚动历史，也不会把屏幕文本写入粘贴缓冲区、日志或 SSH 快照。
 
 - 标题显示运行中时，工具按顺序检查 MCP 表单的字段编号、表单内容和提交提示，并用光标位置排除已滚过的示例。普通表单会检查服务器名称和拒绝提示，支持必填字段、多字段和换行的页脚。工具授权框即使没有 `Server:`，也可以通过允许、取消选项和当前选中标记识别。
 - 标题显示空闲或完成时，只检查计划确认框的 `Implement this plan?` 和选中的菜单项。回答中出现的 MCP 表单示例不会覆盖完成状态。

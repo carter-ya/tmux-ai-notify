@@ -226,6 +226,13 @@ func hookCommand(agent, exe string) string {
 	return "'" + strings.ReplaceAll(exe, "'", "'\\''") + "' hook " + agent
 }
 
+func hookName(exe string) string {
+	if filepath.Base(exe) == oldName {
+		return oldName
+	}
+	return appName
+}
+
 func hookEntry(agent, exe, event string) map[string]any {
 	handler := map[string]any{"type": "command", "command": hookCommand(agent, exe), "timeout": json.Number("2")}
 	if agent == "agy" {
@@ -237,7 +244,7 @@ func hookEntry(agent, exe, event string) map[string]any {
 	// Codex uses statusMessage as the title in /hooks. An empty event
 	// reproduces the exact unnamed entry installed by older releases.
 	if agent == "codex" && event != "" {
-		handler["statusMessage"] = "tmux-notify · " + eventBoundary.ReplaceAllString(event, "$1 $2")
+		handler["statusMessage"] = hookName(exe) + " · " + eventBoundary.ReplaceAllString(event, "$1 $2")
 	}
 	return map[string]any{"hooks": []any{handler}}
 }
@@ -245,7 +252,7 @@ func hookEntry(agent, exe, event string) map[string]any {
 func hookGroup(agent, exe string) (string, map[string]any) {
 	key := "hooks"
 	if agent == "agy" {
-		key = "tmux-notify"
+		key = hookName(exe)
 	}
 	group := map[string]any{}
 	for _, event := range events[agent] {

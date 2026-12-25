@@ -133,14 +133,14 @@ func (m *installMenu) renderSize(width, height int, installed []string, rows []i
 	if m != nil && m.preview {
 		action = tr("preview")
 	}
-	title := tr("  tmux-notify   Setup")
+	title := tr("  tmux-ai-notify   Setup")
 	if m != nil {
 		target := "L 中文"
 		if language() == "zh" {
 			target = "L English"
 		}
 		if uniseg.StringWidth(title)+2+uniseg.StringWidth(target) >= width {
-			title = "  tmux-notify"
+			title = "  tmux-ai-notify"
 		}
 		title += "  " + target
 	}

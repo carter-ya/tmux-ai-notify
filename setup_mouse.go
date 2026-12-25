@@ -37,7 +37,7 @@ func inspectMouse(ctx context.Context) mouseInfo {
 		raw, _ := tmux(ctx, "show-options", "-Av", "status-right")
 		_, right := splitContinuum(string(raw))
 		info.linked = (strings.HasPrefix(right, "#[range=user|tn-ai]") ||
-			strings.HasPrefix(right, "#[range=control|6]")) && strings.Contains(right, "tmux-notify status")
+			strings.HasPrefix(right, "#[range=control|6]")) && strings.Contains(right, "tmux-ai-notify status")
 		return info
 	}
 	b, _ = tmux(ctx, "-V")

@@ -20,7 +20,7 @@ func codexDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "tmux-notify", "codex"), nil
+	return filepath.Join(dir, "tmux-ai-notify", "codex"), nil
 }
 
 func recordCodex(id, state string) error {

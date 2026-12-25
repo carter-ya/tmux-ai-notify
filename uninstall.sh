@@ -6,14 +6,17 @@ cd "$(dirname "$0")"
 if [ -f ./go.mod ]; then
     exec go run . uninstall "$@"
 fi
-if [ -x ./tmux-notify ] && ! [ ./tmux-notify -ef "$HOME/.local/bin/tmux-notify" ]; then
-    exec ./tmux-notify uninstall "$@"
+if [ -x ./tmux-ai-notify ] && ! [ ./tmux-ai-notify -ef "$HOME/.local/bin/tmux-ai-notify" ]; then
+    exec ./tmux-ai-notify uninstall "$@"
 fi
 # Keep this standalone block in sync with i18n.go and the other installers.
 detect_locale() {
     case "${TMUX_NOTIFY_LANG:-}" in
         '')
-            pref=${HOME:-}/.local/share/tmux-notify/language
+            pref=${HOME:-}/.local/share/tmux-ai-notify/language
+            if [ ! -e "$pref" ] && [ -f "${HOME:-}/.local/share/tmux-notify/install.json" ]; then
+                pref=${HOME:-}/.local/share/tmux-notify/language
+            fi
             if [ -n "${HOME:-}" ] && [ -f "$pref" ] && [ ! -L "$pref" ] &&
                 [ "$(wc -c 2>/dev/null < "$pref")" -eq 3 ] 2>/dev/null &&
                 IFS= read -r saved 2>/dev/null < "$pref"; then

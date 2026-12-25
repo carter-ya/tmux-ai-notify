@@ -28,7 +28,7 @@ var sessionHooks = []struct{ key, op string }{
 }
 
 func sessionHookCommand(op string) string {
-	return "~/.local/bin/tmux-notify sessions " + op + " --resurrect >/dev/null"
+	return "~/.local/bin/tmux-ai-notify sessions " + op + " --resurrect >/dev/null"
 }
 
 func pluginScript(path string) bool {
@@ -162,7 +162,7 @@ func (info sessionInfo) notice(mode string, preview bool, orderPath string) stri
 		if preview {
 			status = tr("You can save this preference before enabling the plugin.")
 		}
-		return status + "\n" + info.pluginStatus() + "\n" + info.guide + tr("Setup guide  https://github.com/carter-ya/tmux-notify/blob/main/docs/reference.md#resume-after-a-restart")
+		return status + "\n" + info.pluginStatus() + "\n" + info.guide + tr("Setup guide  https://github.com/carter-ya/tmux-ai-notify/blob/main/docs/reference.md#resume-after-a-restart")
 	case !preview && !info.linked:
 		return tr("Inactive. Check the tmux-resurrect hooks.")
 	}

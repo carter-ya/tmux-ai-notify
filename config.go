@@ -14,16 +14,16 @@ import (
 )
 
 const (
-	tmuxStart      = "# >>> tmux-notify >>>"
-	tmuxSourcePath = "/.local/share/tmux-notify/tmux.conf"
+	tmuxStart      = "# >>> tmux-ai-notify >>>"
+	tmuxSourcePath = "/.local/share/tmux-ai-notify/tmux.conf"
 	tmuxSource     = "source-file -q ~" + tmuxSourcePath
-	tmuxEnd        = "# <<< tmux-notify <<<"
+	tmuxEnd        = "# <<< tmux-ai-notify <<<"
 	tmuxBlock      = tmuxStart + "\n" + tmuxSource + "\n" + tmuxEnd + "\n"
 )
 
 // Keep the override local to interactive tmux shells. Let the shell resolve
 // the original executable so version managers and CLI updates keep working.
-const codexShellStart = `# >>> tmux-notify codex >>>
+const codexShellStart = `# >>> tmux-ai-notify codex >>>
 case $- in
     *i*)
         if [ -n "${TMUX-}" ] && [ -n "${TMUX_PANE-}" ] &&`
@@ -33,7 +33,7 @@ const codexShellEnd = `
         fi
         ;;
 esac
-# <<< tmux-notify codex <<<
+# <<< tmux-ai-notify codex <<<
 `
 
 const codexShellBlock = codexShellStart + codexShellEnd
@@ -99,17 +99,17 @@ func editTmux(data []byte, remove bool) ([]byte, error) {
 		switch text {
 		case tmuxStart:
 			if start >= 0 {
-				return nil, errorf("duplicate tmux-notify start marker, keep only one pair of markers")
+				return nil, errorf("duplicate tmux-ai-notify start marker, keep only one pair of markers")
 			}
 			start = i
 		case tmuxEnd:
 			if end >= 0 {
-				return nil, errorf("duplicate tmux-notify end marker, keep only one pair of markers")
+				return nil, errorf("duplicate tmux-ai-notify end marker, keep only one pair of markers")
 			}
 			end = i
 		default:
-			if strings.HasPrefix(text, "# >>> tmux-notify") || strings.HasPrefix(text, "# <<< tmux-notify") {
-				return nil, errorf("modified tmux-notify marker on line %d, restore the markers to %s and %s", i+1, tmuxStart, tmuxEnd)
+			if strings.HasPrefix(text, "# >>> tmux-ai-notify") || strings.HasPrefix(text, "# <<< tmux-ai-notify") {
+				return nil, errorf("modified tmux-ai-notify marker on line %d, restore the markers to %s and %s", i+1, tmuxStart, tmuxEnd)
 			}
 			if !isTmuxSourceCommand(text) {
 				continue
@@ -119,7 +119,7 @@ func editTmux(data []byte, remove bool) ([]byte, error) {
 				continue
 			}
 			if source >= 0 {
-				return nil, errorf("duplicate tmux-notify source command, keep only one %s inside the block", tmuxSource)
+				return nil, errorf("duplicate tmux-ai-notify source command, keep only one %s inside the block", tmuxSource)
 			}
 			source = i
 		}
@@ -127,17 +127,17 @@ func editTmux(data []byte, remove bool) ([]byte, error) {
 	switch {
 	case start < 0 && end < 0:
 		if unmarkedSource {
-			return nil, errorf("missing tmux-notify markers, wrap the source command in %s and %s", tmuxStart, tmuxEnd)
+			return nil, errorf("missing tmux-ai-notify markers, wrap the source command in %s and %s", tmuxStart, tmuxEnd)
 		}
 		return editBlock(data, tmuxBlock, remove)
 	case start < 0:
-		return nil, errorf("missing tmux-notify start marker, insert %s before the source command", tmuxStart)
+		return nil, errorf("missing tmux-ai-notify start marker, insert %s before the source command", tmuxStart)
 	case end < 0:
-		return nil, errorf("missing tmux-notify end marker, insert %s after the source command", tmuxEnd)
+		return nil, errorf("missing tmux-ai-notify end marker, insert %s after the source command", tmuxEnd)
 	case end < start:
-		return nil, errorf("tmux-notify markers out of order, put %s before the source command and %s after it", tmuxStart, tmuxEnd)
+		return nil, errorf("tmux-ai-notify markers out of order, put %s before the source command and %s after it", tmuxStart, tmuxEnd)
 	case source < 0 || strings.Trim(lines[source], " \t\r\n") != tmuxSource:
-		return nil, errorf("missing or modified tmux-notify source command, restore %s between the markers", tmuxSource)
+		return nil, errorf("missing or modified tmux-ai-notify source command, restore %s between the markers", tmuxSource)
 	}
 	if !remove {
 		return data, nil
@@ -245,8 +245,8 @@ func editBlock(data []byte, block string, remove bool) ([]byte, error) {
 	if strings.Contains(s, block) {
 		return data, nil
 	}
-	if strings.Contains(s, "# >>> tmux-notify") {
-		return nil, errorf("incomplete tmux-notify configuration block")
+	if strings.Contains(s, "# >>> tmux-ai-notify") {
+		return nil, errorf("incomplete tmux-ai-notify configuration block")
 	}
 	if len(s) > 0 && !strings.HasSuffix(s, "\n") {
 		s += "\n"
@@ -369,7 +369,7 @@ func editHooks(data, original []byte, agent, exe string, op hookOperation) ([]by
 				continue
 			}
 			if agent == "agy" && len(items) > 0 {
-				return nil, errorf("a different tmux-notify configuration already exists")
+				return nil, errorf("a different tmux-ai-notify configuration already exists")
 			}
 			group[name] = append(items, item)
 		}

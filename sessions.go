@@ -376,6 +376,10 @@ func sessionsCommand(ctx context.Context, args []string, out io.Writer) error {
 	}
 	snap, err := latestSessions(base, auto)
 	if os.IsNotExist(err) {
+		// Older snapshots remain at their original paths until a new save.
+		snap, err = latestSessions(filepath.Join(oldShareDir(home), "sessions", digest(socket)), auto)
+	}
+	if os.IsNotExist(err) {
 		fmt.Fprintln(out, tr("No saved conversations for this tmux server."))
 		return nil
 	}

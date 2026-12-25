@@ -155,7 +155,7 @@ func TestSessionHooksOptIn(t *testing.T) {
 	call("set", "-g", "@tmux_notify_sessions", "on")
 	call("source-file", "examples/tmux.conf")
 	call("set", "-g", restore, "custom")
-	if right := getHook("status-right"); strings.Count(right, "tmux-notify status") != 1 || !strings.HasPrefix(right, continuum) {
+	if right := getHook("status-right"); strings.Count(right, "tmux-ai-notify status") != 1 || !strings.HasPrefix(right, continuum) {
 		t.Fatal(right)
 	}
 	unload(ctx)

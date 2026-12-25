@@ -134,14 +134,14 @@ func TestPopupBindingLifecycle(t *testing.T) {
 	}
 	call("source-file", "examples/tmux.conf")
 	call("source-file", "examples/tmux.conf")
-	if !strings.Contains(currentBinding(ctx), "tmux-notify choose") {
+	if !strings.Contains(currentBinding(ctx), "tmux-ai-notify choose") {
 		t.Fatal("missing interactive picker")
 	}
 	if call("display-message", "-p", "#{>=:#{version},3.4}") == "1" {
 		if got := call("show-options", "-gv", "status-right"); strings.Count(got, "#[range=") != 2 {
 			t.Fatal(got)
 		}
-		if got := call("show-options", "-gqv", "@tn_mouse"); !strings.Contains(got, "tmux-notify choose") {
+		if got := call("show-options", "-gqv", "@tn_mouse"); !strings.Contains(got, "tmux-ai-notify choose") {
 			t.Fatal(got)
 		}
 	}
@@ -298,7 +298,7 @@ func TestPopupRename(t *testing.T) {
 
 func loadLegacyWatch(t *testing.T, call func(...string) string) {
 	t.Helper()
-	call("bind-key", "N", "display-popup", "-E", "-w", "90%", "-h", "80%", `"$HOME/.local/bin/tmux-notify" watch`)
+	call("bind-key", "N", "display-popup", "-E", "-w", "90%", "-h", "80%", `"$HOME/.local/bin/tmux-ai-notify" watch`)
 	for _, line := range strings.Split(call("list-keys"), "\n") {
 		if bindingPrefix.MatchString(line) {
 			call("set-option", "-g", "@tn_binding", line)
@@ -314,7 +314,7 @@ func TestPopupUpgradeFromWatch(t *testing.T) {
 	call("bind-key", "-T", "long-table-name-that-changes-column-widths", "x", "display-message", "hi")
 	call("source-file", "examples/tmux.conf")
 	call("source-file", "examples/tmux.conf")
-	if !strings.Contains(currentBinding(ctx), "tmux-notify choose") {
+	if !strings.Contains(currentBinding(ctx), "tmux-ai-notify choose") {
 		t.Fatal(currentBinding(ctx))
 	}
 	unload(ctx)
@@ -330,15 +330,15 @@ func TestPopupUpgradeKeepsUserWatch(t *testing.T) {
 			loadLegacyWatch(t, call)
 			switch edit {
 			case "note":
-				call("bind-key", "-T", "prefix", "-N", "display-popup private tmux-notify watch", "N")
+				call("bind-key", "-T", "prefix", "-N", "display-popup private tmux-ai-notify watch", "N")
 			case "newline note":
 				call("bind-key", "-T", "prefix", "-N", "\nmy note", "N")
 			case "command as note":
 				call("bind-key", "-T", "prefix", "-N", currentBinding(ctx), "N")
 			case "repeat":
-				call("bind-key", "-r", "N", "display-popup", "-E", "-w", "90%", "-h", "80%", `"$HOME/.local/bin/tmux-notify" watch`)
+				call("bind-key", "-r", "N", "display-popup", "-E", "-w", "90%", "-h", "80%", `"$HOME/.local/bin/tmux-ai-notify" watch`)
 			case "arguments":
-				call("bind-key", "N", "display-popup", "-E", "-w", "90%", "-h", "80%", `"$HOME/.local/bin/tmux-notify"  watch`)
+				call("bind-key", "N", "display-popup", "-E", "-w", "90%", "-h", "80%", `"$HOME/.local/bin/tmux-ai-notify"  watch`)
 			}
 			keys := call("list-keys", "-T", "prefix")
 			notes := call("list-keys", "-Na", "-T", "prefix")
@@ -378,7 +378,7 @@ func TestPopupKeepsLegacyMouseNote(t *testing.T) {
 		if call("list-keys", "-T", "root") != before || call("show-options", "-gqv", "@tn_mouse") != "" {
 			t.Fatal("rebound a standard mouse command whose note cannot be checked")
 		}
-		if !strings.Contains(currentBinding(ctx), "tmux-notify choose") {
+		if !strings.Contains(currentBinding(ctx), "tmux-ai-notify choose") {
 			t.Fatal("keyboard popup unavailable")
 		}
 	}

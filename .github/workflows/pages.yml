@@ -33,7 +33,7 @@ jobs:
           export PATH="$HOME/bin:$PATH"
           command -v tmux || { sudo apt-get update && sudo apt-get install -y tmux; }
           sh -s -- --agents codex --dry-run < pages/install.sh
-          test ! -e "$HOME/.local/bin/tmux-notify"
+          test ! -e "$HOME/.local/bin/tmux-ai-notify"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: pages

@@ -14,10 +14,10 @@ func TestUpgradeOutput(t *testing.T) {
 	out.installResult(m, m.Agents, "0.1.0", true, true, info)
 	got := buf.String()
 	for _, want := range []string{
-		"\033[1;32m✅ tmux-notify 已更新至 " + appVersion + "（原版本 0.1.0）\033[0m",
+		"\033[1;32m✅ tmux-ai-notify 已更新至 " + appVersion + "（原版本 0.1.0）\033[0m",
 		"🔧 当前配置", "Codex CLI", "彩色圆点和数量", "显示项目名和任务标题",
 		"状态栏点击", "已启用", "👉 下一步", "/hooks", "常用操作",
-		"~/.local/bin/tmux-notify install", "~/.local/bin/tmux-notify list",
+		"~/.local/bin/tmux-ai-notify install", "~/.local/bin/tmux-ai-notify list",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in %q", want, got)

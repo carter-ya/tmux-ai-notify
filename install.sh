@@ -4,18 +4,21 @@ cd "$(dirname "$0")"
 # Only a local bundle or source checkout has a sibling uninstall script.
 export TMUX_NOTIFY_INSTALL_SOURCE=local
 # Release bundles contain the native binary next to this script.
-if [ -x ./tmux-notify ]; then
-    exec ./tmux-notify install "$@"
+if [ -x ./tmux-ai-notify ]; then
+    exec ./tmux-ai-notify install "$@"
 fi
 if command -v go >/dev/null 2>&1; then
-    go build -trimpath -o bin/tmux-notify .
-    exec ./bin/tmux-notify install "$@"
+    go build -trimpath -o bin/tmux-ai-notify .
+    exec ./bin/tmux-ai-notify install "$@"
 fi
 # Keep this standalone block in sync with i18n.go and the other installers.
 detect_locale() {
     case "${TMUX_NOTIFY_LANG:-}" in
         '')
-            pref=${HOME:-}/.local/share/tmux-notify/language
+            pref=${HOME:-}/.local/share/tmux-ai-notify/language
+            if [ ! -e "$pref" ] && [ -f "${HOME:-}/.local/share/tmux-notify/install.json" ]; then
+                pref=${HOME:-}/.local/share/tmux-notify/language
+            fi
             if [ -n "${HOME:-}" ] && [ -f "$pref" ] && [ ! -L "$pref" ] &&
                 [ "$(wc -c 2>/dev/null < "$pref")" -eq 3 ] 2>/dev/null &&
                 IFS= read -r saved 2>/dev/null < "$pref"; then

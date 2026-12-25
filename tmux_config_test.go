@@ -67,7 +67,7 @@ func TestConfigGlobalScopeAndReload(t *testing.T) {
 		call("source-file", "-t", "personal", "examples/tmux.conf")
 		checkLocal()
 		right := call("show-options", "-gv", "status-right")
-		if !strings.HasSuffix(right, "  "+global) || strings.Count(right, "tmux-notify status") != 1 {
+		if !strings.HasSuffix(right, "  "+global) || strings.Count(right, "tmux-ai-notify status") != 1 {
 			t.Fatal(right)
 		}
 		if inherited := call("show-options", "-Av", "-t", "other", "status-right"); inherited != right {
@@ -243,7 +243,7 @@ func TestConfigBindingOwnership(t *testing.T) {
 		if !alreadyBound {
 			load()
 		}
-		call("bind-key", "N", "display-popup", "-E", `"$HOME/.local/bin/tmux-notify" list`)
+		call("bind-key", "N", "display-popup", "-E", `"$HOME/.local/bin/tmux-ai-notify" list`)
 		call("set-hook", "-g", hook, "display-message user")
 		userKeys := list()
 		load()
@@ -278,7 +278,7 @@ func TestConfigEmptyTableAndUserNote(t *testing.T) {
 	if call("show-options", "-gqv", "@tn_binding") == "" {
 		t.Fatal("empty prefix table prevented binding")
 	}
-	call("bind-key", "-N", "my note", "-T", "prefix", "N", "display-popup", "-E", "-w", "90%", "-h", "80%", `"$HOME/.local/bin/tmux-notify" watch`)
+	call("bind-key", "-N", "my note", "-T", "prefix", "N", "display-popup", "-E", "-w", "90%", "-h", "80%", `"$HOME/.local/bin/tmux-ai-notify" watch`)
 	unload(ctx)
 	if !strings.Contains(call("list-keys", "-N", "-a"), "my note") {
 		t.Fatal("removed user's annotated binding")

@@ -140,7 +140,7 @@ func replace(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dir, ".tmux-notify-*")
+	f, err := os.CreateTemp(dir, ".tmux-ai-notify-*")
 	if err != nil {
 		return err
 	}
@@ -200,7 +200,7 @@ func commit(changes []change) error {
 	return nil
 }
 
-func shareDir(home string) string { return filepath.Join(home, ".local", "share", "tmux-notify") }
+func shareDir(home string) string { return filepath.Join(home, ".local", "share", appName) }
 
 func configPaths(home string) map[string]string {
 	codex := os.Getenv("CODEX_HOME")
@@ -229,7 +229,7 @@ func configPaths(home string) map[string]string {
 	return map[string]string{
 		"tmux":         rc,
 		"tmuxAlt":      alt,
-		"binary":       filepath.Join(home, ".local", "bin", "tmux-notify"),
+		"binary":       filepath.Join(home, ".local", "bin", appName),
 		"snippet":      filepath.Join(shareDir(home), "tmux.conf"),
 		"agents":       filepath.Join(shareDir(home), "agents"),
 		"language":     filepath.Join(shareDir(home), "language"),
@@ -283,6 +283,10 @@ func (r ownedFile) legacyCodexBlock(kind string) string {
 }
 
 func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
+	return m.planFrom(kind, path, exe, remove, "")
+}
+
+func (m *manifest) planFrom(kind, path, exe string, remove bool, oldExe string) (c change, err error) {
 	record, owned := m.Files[kind]
 	if owned {
 		if !remove && path != record.Path {
@@ -293,7 +297,7 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 	if !filepath.IsAbs(path) {
 		return change{}, errorf("expected an absolute path for %s", path)
 	}
-	c, err := readChange(path)
+	c, err = readChange(path)
 	if err != nil {
 		return c, err
 	}
@@ -302,6 +306,19 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 			c.next = record.Original
 		}
 		return c, nil
+	}
+	if oldExe != "" && owned && !dedicatedFile(kind) {
+		// Plan against the translated config but compare and roll back
+		// against the actual bytes read from disk.
+		actual := c.old
+		c.old, err = m.renameShared(kind, actual, record.Original, oldExe)
+		if err != nil {
+			return c, err
+		}
+		if record.Digest == digest(actual) {
+			record.Digest = digest(c.old)
+		}
+		defer func() { c.old = actual }()
 	}
 	if !owned {
 		record = ownedFile{Path: path, Original: c.old, Existed: c.old != nil}
@@ -410,7 +427,11 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 }
 
 func readInstallation(home string) (manifest, change, error) {
-	state, err := readChange(filepath.Join(shareDir(home), "install.json"))
+	return readRecord(shareDir(home))
+}
+
+func readRecord(dir string) (manifest, change, error) {
+	state, err := readChange(filepath.Join(dir, "install.json"))
 	if err != nil {
 		return manifest{}, state, err
 	}
@@ -425,7 +446,11 @@ func readInstallation(home string) (manifest, change, error) {
 }
 
 func loadInstallation(home string, paths map[string]string, remove bool) (manifest, change, error) {
-	m, state, err := readInstallation(home)
+	return loadRecord(shareDir(home), paths, remove)
+}
+
+func loadRecord(dir string, paths map[string]string, remove bool) (manifest, change, error) {
+	m, state, err := readRecord(dir)
 	if err != nil {
 		return manifest{}, state, err
 	}
@@ -504,6 +529,32 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	if err != nil {
 		return err
 	}
+	var oldExe string
+	var previousPaths map[string]string
+	newState := state
+	if state.old == nil {
+		previousPaths = oldPaths(home)
+		old, saved, err := loadRecord(oldShareDir(home), previousPaths, remove)
+		if err != nil {
+			return err
+		}
+		if saved.old != nil {
+			m, state, oldExe = old, saved, previousPaths["binary"]
+			if remove {
+				paths = previousPaths
+			} else {
+				// validate populated paths for registered Codex homes.
+				for _, key := range extraHookKeys(m.Launchers, previousPaths) {
+					paths[key] = previousPaths[key]
+				}
+				for _, kind := range []string{"binary", "snippet", "agents", "language"} {
+					if _, err := os.Lstat(paths[kind]); !os.IsNotExist(err) {
+						return errorf("%s differs from the managed version and was left unchanged", paths[kind])
+					}
+				}
+			}
+		}
+	}
 	previousVersion := m.AppVersion
 	previousMouse := m.Mouse
 	var info mouseInfo
@@ -512,7 +563,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			if err := checkOrphans(paths); err != nil {
 				return err
 			}
-			return errorf("tmux-notify is not installed, run the installer again without --upgrade")
+			return errorf("tmux-ai-notify is not installed, run the installer again without --upgrade")
 		}
 		request = strings.Join(m.Agents, ",")
 	}
@@ -533,7 +584,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		settingsOnly := sessions != "" && request == "" && state.old != nil
 		if !settingsOnly {
 			selected, err = selectAgents(ctx, request, m.Agents, in, os.Stdout, menu)
-			if err != nil || len(selected) == 0 && (menu == nil || !menu.confirmed) {
+			if err != nil || len(selected) == 0 && !(upgrade && oldExe != "") && (menu == nil || !menu.confirmed) {
 				return err
 			}
 		}
@@ -583,6 +634,21 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	if mode != "" {
 		m.Tab = mode
 	}
+	var retire []change
+	if oldExe != "" && !remove {
+		retire, err = m.retireOld(previousPaths, state)
+		if err != nil {
+			return err
+		}
+		state = newState
+		// All registered hooks reference the old binary, including agents
+		// temporarily missing from PATH and non-default Codex homes.
+		for _, a := range m.Agents {
+			if !slices.Contains(selected, a) {
+				selected = append(selected, a)
+			}
+		}
+	}
 	kinds := []string{"binary", "snippet", "agents", "tmux"}
 	if m.Language != "" {
 		kinds = append(kinds, "language")
@@ -602,7 +668,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			// .profile. Upgrade those managed blocks too.
 			for _, key := range codexShellFiles {
 				record, owned := m.Files[key]
-				if !owned && slices.Contains(startup, key) || owned && record.legacyCodexBlock(key) != "" {
+				if !owned && slices.Contains(startup, key) || owned && (oldExe != "" || record.legacyCodexBlock(key) != "") {
 					kinds = append(kinds, key)
 				}
 			}
@@ -624,7 +690,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	var changes []change
 	for _, kind := range kinds {
 		// Release the legacy setting in the same transaction as the upgrade.
-		c, err := m.plan(kind, paths[kind], paths["binary"], remove || kind == "title")
+		c, err := m.planFrom(kind, paths[kind], paths["binary"], remove || kind == "title", oldExe)
 		if err != nil {
 			return err
 		}
@@ -650,6 +716,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	}
 	state.kind = "state"
 	changes = append(changes, state)
+	changes = append(changes, retire...)
 	if *dry {
 		out.preview(home, changes)
 		if !remove {
@@ -667,7 +734,9 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	live, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	if _, err := tmux(live, "list-sessions", "-F", "#{session_id}"); err == nil {
-		if !remove && previousMouse && !m.Mouse {
+		if oldExe != "" && !remove {
+			unloadCommands(live)
+		} else if !remove && previousMouse && !m.Mouse {
 			unloadMouse(live)
 		}
 		if remove {
@@ -678,16 +747,19 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			printExistingPanes(os.Stdout, snapshot)
 		}
 	}
+	if oldExe != "" {
+		_ = os.Remove(oldShareDir(home))
+	}
 	if remove {
 		if slices.Contains(m.Agents, "codex") {
 			cleanCache()
 		}
 		_ = os.Remove(shareDir(home))
-		fmt.Printf(tr("Uninstalled tmux-notify. Restart any running instances of %s to stop notifications.\n"), agentList(m.Agents))
+		fmt.Printf(tr("Uninstalled tmux-ai-notify. Restart any running instances of %s to stop notifications.\n"), agentList(m.Agents))
 	} else {
 		changed := slices.ContainsFunc(changes, func(c change) bool { return !same(c.old, c.next) })
 		out.plugins = inspectSessionSetup(ctx, home, m.Sessions, tmuxConfig)
-		out.installResult(m, selected, previousVersion, state.old != nil, changed, inspectMouse(ctx))
+		out.installResult(m, selected, previousVersion, state.old != nil || oldExe != "", changed, inspectMouse(ctx))
 	}
 	return nil
 }

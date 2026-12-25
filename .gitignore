@@ -1,5 +1,5 @@
 /bin/
-/tmux-notify
+/tmux-ai-notify
 .DS_Store
 /dist/
 
@@ -14,4 +14,8 @@
 install.json
 *.log
 *.bak
+.tmux-ai-notify-*
+
+# Local builds and backups from before the rename
+/tmux-notify
 .tmux-notify-*

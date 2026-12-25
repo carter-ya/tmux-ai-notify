@@ -1,8 +1,8 @@
 # For https://carter-ya.github.io/robots.txt (domain root).
-# Limit the exclusion to the tmux-notify project.
+# Limit the exclusion to the tmux-ai-notify project.
 User-agent: ClaudeBot
 User-agent: Claude-Web
 User-agent: Claude-User
 User-agent: Claude-SearchBot
 User-agent: anthropic-ai
-Disallow: /tmux-notify/
+Disallow: /tmux-ai-notify/

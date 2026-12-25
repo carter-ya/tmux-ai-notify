@@ -141,7 +141,7 @@ func table(machines []machine, style reportStyle) string {
 		b.WriteString(tr("\n? means the agent was detected but its state is UNKNOWN.\n"))
 		b.WriteString(tr("If the agent was running before installation, restart it in its pane. You can leave tmux running.\n"))
 		if unknownCodex {
-			b.WriteString(tr("For Codex, run tmux-notify doctor to check titles and hook files, then verify trust in /hooks.\n"))
+			b.WriteString(tr("For Codex, run tmux-ai-notify doctor to check titles and hook files, then verify trust in /hooks.\n"))
 		}
 		if unknownOther {
 			b.WriteString(tr("For Claude Code or Antigravity, check that the hooks are loaded and try another action.\n"))

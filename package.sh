@@ -16,10 +16,10 @@ esac
 go mod download
 for os in darwin linux; do
     for arch in arm64 amd64; do
-        name=tmux-notify-$os-$arch
+        name=tmux-ai-notify-$os-$arch
         dir=$build/$name
         mkdir -p "$dir/examples" "$dir/docs"
-        CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$dir/tmux-notify" .
+        CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false -ldflags='-s -w' -o "$dir/tmux-ai-notify" .
         cp install.sh uninstall.sh README.md README.zh-CN.md SECURITY.md LICENSE VERSION "$dir/"
         if [ "$os" = darwin ]; then
             cp install.sh "$dir/安装.command"

@@ -161,7 +161,7 @@ func TestInstallLifecycle(t *testing.T) {
 		t.Fatal("installation is not idempotent")
 	}
 	for k := range original {
-		if s := get(t, p[k]); strings.Count(s, "tmux-notify") < 1 && k != "title" {
+		if s := get(t, p[k]); strings.Count(s, "tmux-ai-notify") < 1 && k != "title" {
 			t.Fatal(k, s)
 		}
 	}
@@ -196,7 +196,7 @@ func TestUserEditsSurvive(t *testing.T) {
 	if v := get(t, p["title"]); !strings.Contains(v, "model") || !strings.Contains(v, "theme = 'new'") || strings.Contains(v, "thread-id") {
 		t.Fatal(v)
 	}
-	if v := get(t, p["claude"]); !strings.Contains(v, "light") || strings.Contains(v, "tmux-notify") {
+	if v := get(t, p["claude"]); !strings.Contains(v, "light") || strings.Contains(v, "tmux-ai-notify") {
 		t.Fatal(v)
 	}
 }
@@ -208,9 +208,9 @@ func TestCustomTmuxBlockLifecycle(t *testing.T) {
 	const after = "\n# after source\nset -g status-interval 10\n"
 	put(t, p["tmux"], before)
 	mustSetup(t, "install", "--agents", "codex")
-	custom := before + "# >>> tmux-notify >>>\n" + mouse +
-		"source-file -q ~/.local/share/tmux-notify/tmux.conf\n" + after +
-		"# <<< tmux-notify <<<\n# tail"
+	custom := before + "# >>> tmux-ai-notify >>>\n" + mouse +
+		"source-file -q ~/.local/share/tmux-ai-notify/tmux.conf\n" + after +
+		"# <<< tmux-ai-notify <<<\n# tail"
 	put(t, p["tmux"], custom)
 	for _, args := range [][]string{{"install", "--upgrade", "--dry-run"}, {"install", "--upgrade"}, {"install", "--agents", "codex"}} {
 		mustSetup(t, args...)
@@ -225,7 +225,7 @@ func TestCustomTmuxBlockLifecycle(t *testing.T) {
 }
 
 func TestTmuxBlockLineEndings(t *testing.T) {
-	const data = "# >>> tmux-notify >>>\r\n\t# personal\r\n  source-file -q ~/.local/share/tmux-notify/tmux.conf  \r\n# <<< tmux-notify <<<"
+	const data = "# >>> tmux-ai-notify >>>\r\n\t# personal\r\n  source-file -q ~/.local/share/tmux-ai-notify/tmux.conf  \r\n# <<< tmux-ai-notify <<<"
 	for remove, want := range map[bool]string{false: data, true: "\t# personal\r\n"} {
 		if got, err := editTmux([]byte(data), remove); err != nil || string(got) != want {
 			t.Fatalf("remove=%t: %q, %v", remove, got, err)
@@ -235,19 +235,19 @@ func TestTmuxBlockLineEndings(t *testing.T) {
 
 func TestAmbiguousTmuxBlock(t *testing.T) {
 	t.Setenv("TMUX_NOTIFY_LANG", "zh")
-	const start = "# >>> tmux-notify >>>\n"
-	const end = "# <<< tmux-notify <<<\n"
-	const source = "source-file -q ~/.local/share/tmux-notify/tmux.conf\n"
+	const start = "# >>> tmux-ai-notify >>>\n"
+	const end = "# <<< tmux-ai-notify <<<\n"
+	const source = "source-file -q ~/.local/share/tmux-ai-notify/tmux.conf\n"
 	for _, tc := range []struct{ data, hint string }{
 		{start + source, "缺少结束标记"},
 		{source + end, "缺少开始标记"},
 		{end + source + start, "顺序"},
 		{tmuxBlock + tmuxBlock, "重复"},
 		{start + start + source + end, "重复"},
-		{"# >>> tmux-notify >>\n" + source + end, "标记已修改"},
+		{"# >>> tmux-ai-notify >>\n" + source + end, "标记已修改"},
 		{start + source + source + end, "重复"},
 		{start + source + tmuxSource + " # another copy\n" + end, "重复"},
-		{start + "source\t-q  ~/.local/share/tmux-notify/tmux.conf # before\n" + source + end, "重复"},
+		{start + "source\t-q  ~/.local/share/tmux-ai-notify/tmux.conf # before\n" + source + end, "重复"},
 		{start + tmuxSource + " # changed\n" + end, "缺失或已修改"},
 		{start + "source-file ~/.config/custom.conf\n" + end, "缺失或已修改"},
 		{source, "缺少配置段标记"},
@@ -264,13 +264,13 @@ func TestTmuxSourceCommands(t *testing.T) {
 	t.Setenv("HOME", "/home/test user")
 	for _, cmd := range []string{
 		tmuxSource + " # another copy",
-		"\tso\t-qv\t~/.local/share/tmux-notify/tmux.conf\r\n",
-		`source-file "$HOME/.local/share/tmux-notify/tmux.conf"`,
-		`source-file -q "$HOME"/.local/share/tmux-notify/tmux.conf`,
-		`source-file -q ~/.local/share/tmux-notify/"tmux.conf"`,
-		`"source-file" -q ~/.local/share/tmux-notify/tmux.conf`,
-		`source -q ~/.other.conf ${HOME}/.local/share/tmux-notify/tmux.conf`,
-		`source-file -q '/home/test user/.local/share/tmux-notify/tmux.conf'`,
+		"\tso\t-qv\t~/.local/share/tmux-ai-notify/tmux.conf\r\n",
+		`source-file "$HOME/.local/share/tmux-ai-notify/tmux.conf"`,
+		`source-file -q "$HOME"/.local/share/tmux-ai-notify/tmux.conf`,
+		`source-file -q ~/.local/share/tmux-ai-notify/"tmux.conf"`,
+		`"source-file" -q ~/.local/share/tmux-ai-notify/tmux.conf`,
+		`source -q ~/.other.conf ${HOME}/.local/share/tmux-ai-notify/tmux.conf`,
+		`source-file -q '/home/test user/.local/share/tmux-ai-notify/tmux.conf'`,
 		"set -g @tag 123 ; " + tmuxSource,
 		tmuxSource + "; set -g @tag 123",
 	} {
@@ -282,8 +282,8 @@ func TestTmuxSourceCommands(t *testing.T) {
 		"# " + tmuxSource,
 		"source-file ~/.other.conf # " + tmuxSource,
 		"set -g @example 'one ; " + tmuxSource + "'",
-		"set -g @example ~/.local/share/tmux-notify/tmux.conf",
-		"source-file /other/.local/share/tmux-notify/tmux.conf",
+		"set -g @example ~/.local/share/tmux-ai-notify/tmux.conf",
+		"source-file /other/.local/share/tmux-ai-notify/tmux.conf",
 		tmuxSource + ".bak",
 	} {
 		if isTmuxSourceCommand(cmd) {

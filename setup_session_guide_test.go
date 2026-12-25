@@ -53,9 +53,11 @@ func TestSessionInstallSteps(t *testing.T) {
 }
 
 func TestSessionInstallStepsLiveTPM(t *testing.T) {
+	// The isolated server inherits the parent environment at startup.
+	t.Setenv("TMUX_PLUGIN_MANAGER_PATH", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
 	ctx, call := configServer(t)
 	t.Setenv("TMUX_NOTIFY_LANG", "zh")
-	t.Setenv("TMUX_PLUGIN_MANAGER_PATH", "")
 	home := os.Getenv("HOME")
 	cfg := change{path: filepath.Join(home, ".tmux.conf")}
 	detect := func() sessionInfo { return inspectSessionSetup(ctx, home, "on", cfg) }

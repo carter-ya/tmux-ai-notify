@@ -12,14 +12,14 @@ trap 'rm -rf "$tmp"' EXIT
         shasum -a 256 -c SHA256SUMS
     fi
 )
-native=tmux-notify-$(go env GOHOSTOS)-$(go env GOHOSTARCH)
+native=tmux-ai-notify-$(go env GOHOSTOS)-$(go env GOHOSTARCH)
 for os in darwin linux; do
     for arch in arm64 amd64; do
-        name=tmux-notify-$os-$arch
+        name=tmux-ai-notify-$os-$arch
         dir=$tmp/$name
         grep -Eq "^[0-9a-f]{64}  $name[.]tar[.]gz$" dist/SHA256SUMS
         tar -xzf "dist/$name.tar.gz" -C "$tmp"
-        for f in tmux-notify install.sh uninstall.sh; do test -x "$dir/$f"; done
+        for f in tmux-ai-notify install.sh uninstall.sh; do test -x "$dir/$f"; done
         if [ "$os" = darwin ]; then
             test -x "$dir/安装.command"
             test -x "$dir/卸载.command"
@@ -28,7 +28,7 @@ for os in darwin linux; do
             cmp "$f" "$dir/$f"
         done
         test -s "$dir/uniseg-LICENSE"
-        go version -m "$dir/tmux-notify" > "$tmp/buildinfo"
+        go version -m "$dir/tmux-ai-notify" > "$tmp/buildinfo"
         grep -q "GOOS=$os$" "$tmp/buildinfo"
         grep -q "GOARCH=$arch$" "$tmp/buildinfo"
         grep -q -- '-trimpath=true' "$tmp/buildinfo"
@@ -47,13 +47,13 @@ done
 test ! -e "$HOME/.codex/config.toml"
 grep -Fq 'tui.terminal_title' "$HOME/.bashrc"
 grep -Fq './uninstall.sh' "$tmp/local.log"
-test "$("$HOME/.local/bin/tmux-notify" --version)" = "tmux-notify $(cat VERSION)"
+test "$("$HOME/.local/bin/tmux-ai-notify" --version)" = "tmux-ai-notify $(cat VERSION)"
 "$tmp/$native/install.sh" --upgrade
 "$tmp/$native/uninstall.sh"
 test ! -e "$HOME/.bashrc"
 test ! -e "$HOME/.profile"
-test ! -e "$HOME/.local/bin/tmux-notify"
-test ! -e "$HOME/.local/share/tmux-notify/install.json"
+test ! -e "$HOME/.local/bin/tmux-ai-notify"
+test ! -e "$HOME/.local/share/tmux-ai-notify/install.json"
 
 # Exercise the public installer without contacting GitHub or using a real CLI.
 export PACKAGES="$PWD/dist" TMPDIR="$tmp/downloads"
@@ -62,7 +62,7 @@ cat > "$tmp/curl" <<'MOCK'
 #!/bin/sh
 set -eu
 while [ "$#" -gt 3 ]; do shift; done
-test "$1" = "https://github.com/carter-ya/tmux-notify/releases/latest/download/$3"
+test "$1" = "https://github.com/carter-ya/tmux-ai-notify/releases/latest/download/$3"
 test "$2" = "-o"
 cp "$PACKAGES/$3" "$3"
 if [ "${CORRUPT:-}" = yes ] && [ "$3" != SHA256SUMS ]; then
@@ -74,38 +74,38 @@ if CORRUPT=yes sh pages/install.sh --agents codex > "$tmp/failed" 2>&1; then
     echo 'Accepted a modified package' >&2
     exit 1
 fi
-test ! -e "$HOME/.local/bin/tmux-notify"
+test ! -e "$HOME/.local/bin/tmux-ai-notify"
 sh -s -- --agents codex --dry-run < pages/install.sh > "$tmp/preview.log"
-grep -Fq '创建 主程序  ~/.local/bin/tmux-notify' "$tmp/preview.log"
+grep -Fq '创建 主程序  ~/.local/bin/tmux-ai-notify' "$tmp/preview.log"
 grep -Fq '安装记录和配置备份' "$tmp/preview.log"
-test ! -e "$HOME/.local/bin/tmux-notify"
+test ! -e "$HOME/.local/bin/tmux-ai-notify"
 sh -s -- --agents codex,agy < pages/install.sh > "$tmp/online.log"
 grep -Fq 'Codex CLI、Antigravity (agy)' "$tmp/online.log"
 grep -Fq '/hooks' "$tmp/online.log"
-grep -Fq '~/.local/bin/tmux-notify list' "$tmp/online.log"
-grep -Fq 'curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh -s -- --uninstall' "$tmp/online.log"
+grep -Fq '~/.local/bin/tmux-ai-notify list' "$tmp/online.log"
+grep -Fq 'curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh -s -- --uninstall' "$tmp/online.log"
 if grep -Eq 'uninstall[.]sh|install[.]json|hooks[.]json|[.]tmux[.]conf|原安装包' "$tmp/online.log"; then
     echo 'Online installation showed local-only instructions or raw file changes' >&2
     exit 1
 fi
-test "$("$HOME/.local/bin/tmux-notify" --version)" = "tmux-notify $(cat VERSION)"
+test "$("$HOME/.local/bin/tmux-ai-notify" --version)" = "tmux-ai-notify $(cat VERSION)"
 TERM=xterm-256color NO_COLOR= sh -s -- --upgrade --mouse on < pages/install.sh > "$tmp/mouse.log"
-grep -Fq '正在下载并校验 tmux-notify' "$tmp/mouse.log"
+grep -Fq '正在下载并校验 tmux-ai-notify' "$tmp/mouse.log"
 if grep -F -e "$(printf '\033')" -e '📦' -e '✅' "$tmp/mouse.log" >/dev/null; then
     echo 'Redirected upgrade output contains terminal styling' >&2
     exit 1
 fi
 grep -Fq '状态栏点击' "$tmp/mouse.log"
-grep -Fq 'manage_mouse=on' "$HOME/.local/share/tmux-notify/tmux.conf"
+grep -Fq 'manage_mouse=on' "$HOME/.local/share/tmux-ai-notify/tmux.conf"
 TMUX_NOTIFY_LANG=en sh pages/install.sh --upgrade --mouse keep > "$tmp/en.log"
-grep -Fq 'Downloading and verifying tmux-notify' "$tmp/en.log"
+grep -Fq 'Downloading and verifying tmux-ai-notify' "$tmp/en.log"
 grep -Fq 'Codex CLI, Antigravity (agy)' "$tmp/en.log"
 grep -Fq 'Tab status' "$tmp/en.log"
-grep -Fq 'manage_mouse=keep' "$HOME/.local/share/tmux-notify/tmux.conf"
+grep -Fq 'manage_mouse=keep' "$HOME/.local/share/tmux-ai-notify/tmux.conf"
 sh pages/install.sh --uninstall --dry-run > "$tmp/preview.log"
 grep -Fq '删除 主程序' "$tmp/preview.log"
-test -x "$HOME/.local/bin/tmux-notify"
+test -x "$HOME/.local/bin/tmux-ai-notify"
 (cd "$tmp" && sh -s -- --uninstall) < pages/install.sh
-test ! -e "$HOME/.local/bin/tmux-notify"
-test ! -e "$HOME/.local/share/tmux-notify/install.json"
+test ! -e "$HOME/.local/bin/tmux-ai-notify"
+test ! -e "$HOME/.local/share/tmux-ai-notify/install.json"
 test -z "$(ls -A "$TMPDIR")"
