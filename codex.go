@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -60,7 +61,7 @@ func recordCodex(id, state string) error {
 }
 
 func eventForThread(prefix string) string {
-	return threadRecord(prefix).state
+	return threadRecord(prefix, 0).state
 }
 
 type codexEvent struct {
@@ -69,7 +70,7 @@ type codexEvent struct {
 	completion string
 }
 
-func threadRecord(prefix string) codexEvent {
+func threadRecord(prefix string, serverStart int64) codexEvent {
 	dir, err := codexDir()
 	if err != nil {
 		return codexEvent{}
@@ -92,10 +93,27 @@ func threadRecord(prefix string) codexEvent {
 	if id == "" {
 		return codexEvent{}
 	}
-	data, err := os.ReadFile(filepath.Join(dir, id))
+	file, err := os.Open(filepath.Join(dir, id))
+	if err != nil {
+		return codexEvent{}
+	}
+	defer file.Close()
+	data, err := io.ReadAll(file)
 	state, detail, _ := strings.Cut(string(data), ":")
 	if err != nil || !validState(state) {
 		return codexEvent{}
+	}
+	// The cache survives a reboot, but tmux's pane receipts do not.
+	// Only Stop carries a timestamp. For other events and legacy records,
+	// stat the open file since hooks replace records by atomic rename.
+	if serverStart > 0 {
+		if stale, timestamped := stopBeforeServer(detail, serverStart); state == "done" && timestamped {
+			if stale {
+				return codexEvent{}
+			}
+		} else if info, err := file.Stat(); err != nil || info.ModTime().Unix() < serverStart {
+			return codexEvent{}
+		}
 	}
 	event := codexEvent{state: state, input: state == "wait" && detail == "input"}
 	if state == "done" {
@@ -105,15 +123,15 @@ func threadRecord(prefix string) codexEvent {
 }
 
 func codexState(title string) string {
-	state, _ := codexCompletion(title)
+	state, _ := codexCompletion(title, 0)
 	return state
 }
 
-func codexCompletion(title string) (string, string) {
+func codexCompletion(title string, serverStart int64) (string, string) {
 	status, thread, _ := strings.Cut(title, " | ")
 	var event codexEvent
 	if m := titleID.FindStringSubmatch(thread); m != nil {
-		event = threadRecord(m[1])
+		event = threadRecord(m[1], serverStart)
 	}
 	// Action Required can blink between [ ! ] and [ . ]. tmux's pane
 	// format replaces the brackets and exclamation mark with spaces.

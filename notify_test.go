@@ -63,6 +63,72 @@ func TestSharedCodex(t *testing.T) {
 	}
 }
 
+func TestCodexResumeAfterServerRestart(t *testing.T) {
+	isolated(t)
+	const id = "11111111-1111-7111-8111-111110000000"
+	cache, err := codexDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(cache, id)
+	old := time.Unix(99, 0)
+	for _, tc := range []struct{ record, title, start, want string }{
+		{"done:99999999999", "Ready", "100", "idle"},
+		{"done:99999999999", "Idle", "100", "idle"},
+		{"done:99999999999", "Action Required", "100", "wait"},
+		{"done:100000000000", "Ready", "100", "done"},
+		{"done:99999999999", "Ready", "", "done"},
+		{"done:99999999999", "Ready", "invalid", "done"},
+		{"done", "Ready", "100", "idle"},
+		{"wait:input", "Working", "100", "run"},
+		{"wait:input", "Working", "99", "wait"},
+	} {
+		put(t, path, tc.record)
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+		p, _ := parsePane("%1\t0\tcodex\t\t1.0\tai\t" + tc.title + " | " + id + "\t\t" + tc.start)
+		if p.State != tc.want || (p.completion != "") != (tc.want == "done") {
+			t.Errorf("%+v: got %+v", tc, p)
+		}
+	}
+}
+
+func TestPaneStopAcrossServerRestart(t *testing.T) {
+	for _, agent := range []string{"claude", "agy"} {
+		t.Run(agent, func(t *testing.T) {
+			record := agent + ":done:" + agent
+			row := func(suffix, read, start string) Pane {
+				p, _ := parsePane("%1\t0\t" + agent + "\t" + record + suffix + "\t1.0\tai\t-\t" + read + "\t" + start)
+				return p
+			}
+			// Reconnecting to the same server keeps both unread and read results.
+			const stop = ":99999999999"
+			token := digest([]byte(record + stop))
+			if p := row(stop, "", "90"); p.State != "done" || p.completion != token {
+				t.Fatalf("unread on reconnect: %+v", p)
+			}
+			if p := row(stop, token, "90"); p.State != "idle" {
+				t.Fatalf("read on reconnect: %+v", p)
+			}
+			// A restored pane can have its hook option but no read receipt.
+			if p := row(stop, "", "100"); p.Agent != agent || p.State != "idle" || p.completion != "" {
+				t.Fatalf("restored old Stop: %+v", p)
+			}
+			for _, suffix := range []string{":100000000000", ":101000000000", "", ":invalid"} {
+				if p := row(suffix, token, "100"); p.State != "done" || p.completion != digest([]byte(record+suffix)) || p.receipt != token {
+					t.Errorf("lost current or undated Stop %q: %+v", suffix, p)
+				}
+			}
+			for _, start := range []string{"", "invalid", "99999999999999999999"} {
+				if p := row(stop, "", start); p.State != "done" {
+					t.Errorf("lost Stop with unknown server start %q: %+v", start, p)
+				}
+			}
+		})
+	}
+}
+
 func TestCodexBackgroundTerminal(t *testing.T) {
 	isolated(t)
 	const id = "11111111-1111-7111-8111-111110000000"
@@ -304,6 +370,13 @@ func TestTmux(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		if agent != "codex" {
+			// A restored pane option can name a versioned foreground command.
+			if _, err = tmux(ctx, "set-option", "-p", "-t", "%0", paneOption, agent+":done:"+name+":1000000000"); err != nil {
+				t.Fatal(err)
+			}
+			assertState("idle")
+		}
 		switch agent {
 		case "claude":
 			send("claude", `{"hook_event_name":"PermissionRequest"}`)
@@ -355,6 +428,19 @@ func TestTmux(t *testing.T) {
 				assertState(want)
 			}
 		case "codex":
+			// Rebuilding tmux loses @tn_read but leaves the old Stop on disk.
+			// A resumed TUI can show Ready before sending any new hooks.
+			const id = "11111111-1111-7111-8111-111110000000"
+			if err = recordCodex(id, "done:1000000000"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = tmux(ctx, "select-pane", "-t", "%0", "-T", "Ready | "+id[:29]+"..."); err != nil {
+				t.Fatal(err)
+			}
+			assertState("idle")
+			send("codex", `{"hook_event_name":"Stop","session_id":"`+id+`"}`)
+			assertState("done")
+
 			if _, err = tmux(ctx, "select-pane", "-t", "%0", "-T", "Waiting | 11111111-1111-7111-8111-11111..."); err != nil {
 				t.Fatal(err)
 			}

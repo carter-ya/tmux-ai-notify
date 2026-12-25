@@ -60,6 +60,10 @@ Each connected client can send alerts. To receive just one copy, turn off notifi
 
 Press `r` on a DONE row in the panel. On tmux 3.6 or newer, a finished pane normally clears on the next refresh after 10 seconds of continuous keyboard focus. This requires terminal focus reporting. To change the delay, add `set -g @tmux_notify_done_timeout 10` before the tmux-notify block in your tmux configuration and reload it. Use `0` for manual confirmation only.
 
+After a reboot or tmux server restart, tmux-notify ignores Codex hook records and timestamped Claude Code and agy completions that predate the current server, even if they were unread. This also applies when a session restore brings back the pane’s completion record without its read receipt. New completions trigger alerts as usual.
+
+Detaching and reattaching to the same server preserves read and unread states. Since tmux reports its start time in whole seconds, completions from the second the server started are kept.
+
 ## Troubleshoot Codex
 
 `tmux-notify doctor` lists panes with title issues first, showing each tmux location, pane ID, state and title check. Run the suggested command inside tmux to jump to the first affected pane. When using `TMUX_NOTIFY_SOCKET`, run the displayed `tmux -S …` command from a client connected to that server. Window and project names appear only in interactive terminals. Diagnostics omit conversation titles and thread IDs.

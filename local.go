@@ -77,6 +77,16 @@ func parsePanes(raw string) []Pane {
 	return panes
 }
 
+// Stop timestamps are nanoseconds, but tmux only reports whole seconds.
+// Keep events in the startup second and distinguish undated legacy records.
+func stopBeforeServer(stamp string, serverStart int64) (stale, timestamped bool) {
+	ns, err := strconv.ParseInt(stamp, 10, 64)
+	if err != nil {
+		return false, false
+	}
+	return serverStart > 0 && time.Unix(0, ns).Unix() < serverStart, true
+}
+
 // Keep the normalized title available for doctor without including it in snapshots.
 func parsePane(line string) (Pane, string) {
 	f := strings.SplitN(line, "\t", 7)
@@ -85,24 +95,33 @@ func parsePane(line string) (Pane, string) {
 	}
 	p := Pane{ID: f[0], Window: f[4], Session: f[5]}
 	cmd := strings.TrimPrefix(filepath.Base(f[2]), "-")
-	title, read, _ := strings.Cut(f[6], "\t")
+	title, rest, _ := strings.Cut(f[6], "\t")
+	read, start, _ := strings.Cut(rest, "\t")
+	serverStart, err := strconv.ParseInt(start, 10, 64)
+	if err != nil {
+		serverStart = 0
+	}
 	if cmd == "codex" {
 		p.Agent = "codex"
-		p.State, p.completion = codexCompletion(title)
+		p.State, p.completion = codexCompletion(title, serverStart)
 		if f[3] == "plan" || p.State == "run" && codexMCPActive(f[3]) {
 			p.State, p.completion = "wait", ""
 		}
 	} else {
 		agent, value, _ := strings.Cut(f[3], ":")
-		state, command, _ := strings.Cut(value, ":")
-		command, _, _ = strings.Cut(command, ":")
+		state, rest, _ := strings.Cut(value, ":")
+		command, detail, _ := strings.Cut(rest, ":")
 		// Also verify the recorded identity when reading options created by
 		// older hooks, which could claim an unrelated foreground program.
 		if agent != "codex" && events[agent] != nil && validState(state) && command == f[2] &&
 			agentCommand(agent, cmd) {
 			p.Agent, p.State = agent, state
 			if state == "done" {
-				p.completion = digest([]byte(f[3]))
+				if stale, _ := stopBeforeServer(detail, serverStart); stale {
+					p.State = "idle"
+				} else {
+					p.completion = digest([]byte(f[3]))
+				}
 			}
 		}
 		if events[cmd] != nil && p.Agent != cmd {
@@ -158,7 +177,7 @@ const paneSignal = "#{?#{==:#{b:pane_current_command},codex}," +
 	"#{?" + codexPlanPrompt + ",plan," + codexMCPPrompt + "},#{" + paneOption + "}}"
 
 const paneFormat = "#{pane_id}\t#{pane_dead}\t#{pane_current_command}\t" + paneSignal + "\t#{window_index}.#{pane_index}\t#{session_name}\t" +
-	paneStatusTitle + "\t#{@tn_read}"
+	paneStatusTitle + "\t#{@tn_read}\t#{start_time}"
 
 func localSession(ctx context.Context, session string) (Snapshot, error) {
 	raw, err := localPaneData(ctx, session, paneFormat)
