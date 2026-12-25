@@ -83,10 +83,14 @@ func desktopDetail(ctx context.Context, p Pane, showTitle bool) string {
 	defer cancel()
 	format := "#{pane_id}\t#{pane_dead}\t#{s/[\r\n\t]/ /:pane_current_command}\t#{b;s/[\r\n\t]/ /:pane_current_path}"
 	if showTitle {
-		format += "\t#{s/[\r\n\t]/ /:pane_title}"
+		// A fixed window name can stand in for a missing task title.
+		format += "\t#{s/[\r\n\t]/ /:pane_title}\t#{?automatic-rename,,#{s/[\r\n\t]/ /:window_name}}"
+		if p.Agent == "agy" {
+			format += "\t#{pane_pid}:#{@tn_session}\t#{" + paneOption + "}"
+		}
 	}
 	raw, err := tmux(ctx, "display-message", "-p", "-t", p.ID, format)
-	fields := strings.SplitN(strings.TrimSuffix(string(raw), "\n"), "\t", 5)
+	fields := strings.SplitN(strings.TrimSuffix(string(raw), "\n"), "\t", 8)
 	if err != nil || ctx.Err() != nil || len(fields) < 4 || fields[0] != p.ID || fields[1] != "0" ||
 		!agentCommand(p.Agent, strings.TrimPrefix(filepath.Base(fields[2]), "-")) {
 		return ""
@@ -95,27 +99,62 @@ func desktopDetail(ctx context.Context, p Pane, showTitle bool) string {
 	if project == "." || project == "/" {
 		project = ""
 	}
-	project = desktopField(project, 30)
 	if !showTitle || len(fields) < 5 {
-		return project
+		return desktopField(project, 30)
 	}
 	title := fields[4]
+	if p.Agent == "agy" {
+		// A single foreground process can switch conversations between
+		// polls. Check the event before using any title from this pane.
+		if len(fields) != 8 || !matchesAgyAlert(p, fields[2], fields[7]) {
+			return desktopField(project, 30)
+		}
+		identity := currentSessionIdentity(fields[6], fields[2])
+		if id, ok := strings.CutPrefix(identity, "agy:"); ok {
+			if name := agyTitle(ctx, id); name != "" {
+				title = name
+			}
+		}
+	}
 	host, _ := os.Hostname()
-	if title == "" || title == host || title == strings.TrimSuffix(host, ".local") {
-		return project
+	if title == host || title == strings.TrimSuffix(host, ".local") {
+		title = ""
 	}
 	var index codexTitles
 	if p.Agent == "codex" && (strings.Contains(title, " | ") || titleID.MatchString(title)) {
 		index.load()
 	}
-	task := desktopField(index.paneTitle(p.Agent, "", title, ""), 48)
-	if task == "" || task == project {
-		return project
+	task := index.paneTitle(p.Agent, "", title, "")
+	var window string
+	if len(fields) >= 6 {
+		window = strings.TrimSpace(fields[5])
+		if window == p.Agent || window == filepath.Base(fields[2]) || strings.Trim(window, "0123456789.:") == "" {
+			window = ""
+		}
 	}
+	return desktopSubtitle(project, task, window)
+}
+
+func matchesAgyAlert(p Pane, command, record string) bool {
+	rest, ok := strings.CutPrefix(record, "agy:"+p.State+":")
+	cmd, _, _ := strings.Cut(rest, ":")
+	return ok && cmd == command && (p.State != "done" || digest([]byte(record)) == p.completion)
+}
+
+// Compare full names before applying the different display widths.
+func desktopSubtitle(project, task, window string) string {
+	project = clean(project)
+	if task == "" || task == project {
+		task = clean(window)
+	}
+	if task == "" || task == project {
+		return desktopField(project, 30)
+	}
+	task = desktopField(task, 48)
 	if project == "" {
 		return task
 	}
-	return project + " · " + task
+	return desktopField(project, 30) + " · " + task
 }
 
 // Bound combining marks as well as visible width. OSC 777 uses semicolons
@@ -160,7 +199,7 @@ func (a desktopAlert) sequence(ctx context.Context, host, terminal string, local
 	if local {
 		detail = desktopDetail(ctx, p, showTitle)
 	}
-	location := "🖥 " + desktopField(host, 32) + " › " + desktopField(p.Session, 36) + ":" + desktopField(p.Window, 16)
+	location := "🖥 " + desktopField(host, 32)
 	term := strings.ToLower(terminal)
 	if strings.Contains(term, "iterm") {
 		encode := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }

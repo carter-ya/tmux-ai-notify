@@ -60,9 +60,11 @@ The [documentation site](https://carter-ya.github.io/tmux-notify/) opens in Engl
 ```
 
 - **Tab indicators** default to `emoji`. Choose `title` for counts, `dot` or `color` for iTerm2, `auto` for terminal detection or `off` to disable.
-- **Notifications** are off by default. Allow iTerm2 or Warp to send notifications. Use `--desktop on` for project names or `--desktop title` to include task titles, which may appear on your lock screen. Use `--desktop off` to disable them.
+- **Notifications** are off by default. Allow iTerm2 or Warp to send notifications. Use `--desktop on` for the project and host names. Use `--desktop title` to include the task title or, when unavailable, a fixed window name. Both may appear on your lock screen. Use `--desktop off` to disable them.
 - **Status bar clicks** require tmux 3.4 or later. `--mouse on` enables global mouse mode, which affects scrolling and selection. On tmux 3.4–3.6, the installer cannot restore comments on default bindings. Use `--mouse keep` to preserve existing mouse settings.
 - **Plain output** is automatic when piping reports. Set `NO_COLOR=1` to disable styling in a terminal.
+
+With task titles enabled, agy notifications verify the foreground process and look up the hook's conversation ID on the machine running agy. tmux-notify uses `sqlite3` to query `~/.gemini/antigravity-cli/conversation_summaries.db` in read-only mode. If the command is unavailable or returns no title, it checks `cache/conversation_metadata.json` in the same directory (up to 8 MiB). If neither source provides a title, tmux-notify tries the pane title, then a fixed window name. It skips numeric window names and coordinates. Conversation previews and message text stay out of notifications.
 
 ### Missing or duplicate alerts
 
@@ -170,7 +172,7 @@ Install tmux-notify on each host and check that non-interactive SSH works with v
 
 Put flags before hosts. Run the last command in a terminal outside tmux. Press Ctrl+C to stop. For a separate tmux server, set `TMUX_NOTIFY_SOCKET` to its socket path.
 
-SSH snapshots include session names, pane locations, agent names and states. Task titles and project directories stay local. Pane IDs are local to each server.
+SSH snapshots include session names, pane locations, agent names and states. Task titles and project directories stay local. Remote notifications show the agent, state and host. Press the tmux prefix followed by **N** on that host to see pane locations and jump to a task.
 
 Run `~/.local/bin/tmux-notify demo` to see this sample report without connecting to any hosts.
 

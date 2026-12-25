@@ -96,7 +96,7 @@ func TestAgyNotificationExample(t *testing.T) {
 	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	for _, agents := range [][]string{{"agy"}, {"agy", "codex"}} {
 		got := notificationExample(manifest{Agents: agents, Desktop: "title"})
-		if !strings.Contains(got, "🟢 Antigravity · 任务已完成") || strings.Contains(got, "等待") {
+		if got != "🟢 Antigravity · 任务已完成\n订单服务 · 校验支付接口  🖥 dev01" {
 			t.Fatalf("unexpected agy example: %q", got)
 		}
 	}

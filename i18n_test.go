@@ -197,7 +197,7 @@ func TestEnglishUI(t *testing.T) {
 		t.Fatal("missing English popup help")
 	}
 	a := desktopAlert{pane: p, count: 2}
-	if got := a.sequence(context.Background(), "host", "warp", false, false); !strings.Contains(got, "Task complete (2 total);🖥 host › 项目:2.0") {
+	if got := a.sequence(context.Background(), "host", "warp", false, false); !strings.HasSuffix(got, "Task complete (2 total);🖥 host\a") {
 		t.Fatal(got)
 	}
 	var output strings.Builder

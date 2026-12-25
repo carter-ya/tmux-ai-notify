@@ -139,7 +139,7 @@ func notificationExample(m manifest) string {
 	if m.Desktop == "title" {
 		sample += tr(" · Check payment API")
 	}
-	return sample + "  🖥 dev01 › api:1.0"
+	return sample + "  🖥 dev01"
 }
 
 func (out setupOutput) example(text string) {

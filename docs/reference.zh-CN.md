@@ -68,7 +68,7 @@ sh tmux-notify-install.sh --agents codex --dry-run
   [ ] 会话恢复                          已加载 tmux-resurrect
 
   示例  🟠 等待你确认或输入
-      订单服务  🖥 dev01 › api:1.0
+      订单服务  🖥 dev01
   等待输入、出错或完成时，由 iTerm2 或 Warp 提醒你。
   ↑/↓ 移动   空格勾选   Enter 安装   Esc 取消
 ```
@@ -272,17 +272,21 @@ set -g @tmux_notify_done_timeout 10
 
 在[安装选择页](#修改设置或追加工具)勾选 **系统通知**，按 Enter 保存，并允许终端发送通知。无需编辑配置文件。即使关闭标签页状态，通知仍会随 tmux 状态栏刷新。通过 SSH 使用 tmux 时，请在远端安装，由本地终端显示通知。
 
-通知用 🟠 表示等待确认或输入，🔴 表示执行失败，🟢 表示已完成。默认显示项目目录名、主机名和会话位置。勾选 **通知中显示任务标题** 还可看到具体任务。开启前请留意，标题可能包含敏感信息并显示在锁屏上。
+通知用 🟠 表示等待确认或输入，🔴 表示执行失败，🟢 表示已完成。默认显示项目目录名和主机名。按 tmux 前缀键再按大写 **N**，可查看窗格位置并跳转。
+
+勾选 **通知中显示任务标题** 后，通知会优先显示任务标题。没有可用标题时，会尝试显示固定的窗口名，跳过纯数字编号和坐标。标题和窗口名可能包含敏感信息并显示在锁屏上。
 
 例如，开启任务标题后，[iTerm2](https://iterm2.com/documentation-escape-codes.html) 可通过 OSC 1337 分别显示标题、副标题和正文。
 
 > 🟠 **Codex · 等待你确认或输入**<br>
 > 订单服务 · 校验支付接口<br>
-> 🖥 dev-box › api:1.0
+> 🖥 dev-box
 
-[Warp](https://docs.warp.dev/terminal/more-features/notifications/) 使用 OSC 777，把项目和位置放在同一段正文里。具体排版取决于系统。无法识别终端时使用 OSC 9 单行通知。若 SSH 未传递终端类型，可在远端执行 `tmux set -g @tmux_notify_desktop iterm` 或将 `iterm` 换成 `warp`。旧版本终端可选 `osc9`。手动设置优先于安装选择，执行 `tmux set -gu @tmux_notify_desktop` 即可恢复由安装器管理。
+[Warp](https://docs.warp.dev/terminal/more-features/notifications/) 使用 OSC 777，把项目信息和主机名放在同一段正文里。具体排版取决于系统。无法识别终端时使用 OSC 9 单行通知。若 SSH 未传递终端类型，可在远端执行 `tmux set -g @tmux_notify_desktop iterm` 或将 `iterm` 换成 `warp`。旧版本终端可选 `osc9`。手动设置优先于安装选择，执行 `tmux set -gu @tmux_notify_desktop` 即可恢复由安装器管理。
 
-项目名取自窗格当前目录的最后一级。任务标题取自窗格标题或 Codex 本机名称索引。若窗格已退出、前台程序与采集时的工具不符，或 tmux 查询超时，通知仅显示工具、状态和位置。
+项目名取自窗格当前目录的最后一级。Codex 的任务标题取自窗格标题或本机名称索引。若窗格已退出、前台程序与采集时的工具不符，或 tmux 查询超时，通知仅显示工具、状态和主机名。
+
+开启任务标题后，agy 通知会核对前台进程，按钩子提供的会话 ID 查找标题。程序在运行 agy 的机器上使用 `sqlite3` 只读查询 `~/.gemini/antigravity-cli/conversation_summaries.db`。没有 `sqlite3` 或查不到标题时，会尝试同目录下的 `cache/conversation_metadata.json`（最大 8 MiB）。仍无标题时会依次尝试窗格标题和固定的窗口名。不会用对话预览或正文填充通知。
 
 首次刷新不补发已有提醒。之后，每个已连接的普通终端客户端独立监控该 tmux 服务的所有会话。一次刷新有多条新提醒时合并为一条，优先显示等待输入的窗格，并在标题中注明总数。状态在两次刷新之间短暂出现时可能漏报。
 
@@ -492,7 +496,7 @@ STATE      HOST       AGENT    PANE  SESSION:WIN.PANE  窗口名 · 标题 / 项
 
 该选项发送 OSC 0，只更新正在运行 watch 的终端页。退出时发送空标题，实际恢复行为取决于终端设置。即使终端不显示动态标题，列表依然可用。
 
-在 tmux 外加 `-notify` 可通过当前终端发送[系统通知](#iterm2-和-warp-系统通知)，可与 `-title` 或 `-tab` 一起使用。换成 `-notify-title` 可在通知中附带本机任务标题。SSH 快照不含项目目录和任务标题，所以远端只显示 Agent、状态和位置。每台主机首次查询成功时只记录状态。远端快照没有完成事件编号，连续两次查询均为 DONE 时只视为一次完成。
+在 tmux 外加 `-notify` 可通过当前终端发送[系统通知](#iterm2-和-warp-系统通知)，可与 `-title` 或 `-tab` 一起使用。换成 `-notify-title` 可在通知中附带本机任务标题。SSH 快照不含项目目录和任务标题，所以远端通知只显示 Agent、状态和主机名。每台主机首次查询成功时只记录状态。远端快照没有完成事件编号，连续两次查询均为 DONE 时只视为一次完成。
 
 `watch` 检测到 [iTerm2 3.5.0](https://iterm2.com/downloads.html) 或更新版本时使用富通知。若版本更早或无法识别，则自动发送 OSC 9 单行通知。
 

@@ -34,13 +34,13 @@ func TestDesktopChanges(t *testing.T) {
 	m.data.Panes[0].State = "run"
 	check("")
 	m.data.Panes[0].State = "wait"
-	check("\x1b]9;🟠 Codex · 等待你确认或输入  🖥 dev › 项目:1.0\a")
+	check("\x1b]9;🟠 Codex · 等待你确认或输入  🖥 dev\a")
 	check("")
 	m.data.Panes[0].State = "error"
-	check("\x1b]9;🔴 Codex · 任务执行失败  🖥 dev › 项目:1.0\a")
+	check("\x1b]9;🔴 Codex · 任务执行失败  🖥 dev\a")
 	m.data.Panes[0].State = "done"
 	m.data.Panes[0].completion = "first"
-	const done = "\x1b]9;🟢 Codex · 任务已完成  🖥 dev › 项目:1.0\a"
+	const done = "\x1b]9;🟢 Codex · 任务已完成  🖥 dev\a"
 	check(done)
 	check("")
 	m.data.Panes[0].completion = "second"
@@ -56,14 +56,14 @@ func TestDesktopChanges(t *testing.T) {
 
 func TestDesktopBatchAndEscaping(t *testing.T) {
 	t.Setenv("TMUX_NOTIFY_LANG", "zh")
-	m := machine{name: "one", data: Snapshot{Panes: []Pane{
+	m := machine{name: "one\a\x1b]0;bad\n\u009c" + strings.Repeat("x", 1000), data: Snapshot{Panes: []Pane{
 		{ID: "%1", State: "done", Agent: "claude"},
-		{ID: "%2", State: "wait", Agent: "agy", Session: "a\a\x1b]0;bad\n\u009c" + strings.Repeat("x", 1000), Window: "2.3"},
+		{ID: "%2", State: "wait", Agent: "agy", Session: "private", Window: "2.3"},
 	}}}
 	alert, record := desktopUpdate("watch", "watch", m)
 	got := alert.sequence(context.Background(), m.name, "WarpTerminal", false, true)
-	if !strings.HasPrefix(got, "\x1b]777;notify;🟠 Antigravity · 等待你确认或输入（共 2 条）;🖥 one › a??]0；bad??") ||
-		!strings.HasSuffix(got, ":2.3\a") || len(got) > 200 {
+	if !strings.HasPrefix(got, "\x1b]777;notify;🟠 Antigravity · 等待你确认或输入（共 2 条）;🖥 one??]0；bad??") ||
+		!strings.HasSuffix(got, "…\a") || strings.Contains(got, "private") || len(got) > 200 {
 		t.Fatalf("unsafe or unbounded message %q", got)
 	}
 	m.data.Panes[0], m.data.Panes[1] = m.data.Panes[1], m.data.Panes[0]
@@ -106,7 +106,7 @@ func TestDesktopTerminal(t *testing.T) {
 		t.Fatal("disabled client retained state")
 	}
 	host, _ := os.Hostname()
-	want := "\x1b]9;🟠 Claude Code · 等待你确认或输入  🖥 " + desktopField(strings.Split(host, ".")[0], 32) + " › infra:2.1\a"
+	want := "\x1b]9;🟠 Claude Code · 等待你确认或输入  🖥 " + desktopField(strings.Split(host, ".")[0], 32) + "\a"
 	for end := time.Now().Add(2 * time.Second); ; {
 		got, err := os.ReadFile(filepath.Join(os.Getenv("HOME"), "output"))
 		if string(got) == want {
@@ -161,10 +161,11 @@ func TestDesktopDetailAndProtocols(t *testing.T) {
 		}
 	}
 	awaitCommand("codex")
+	call("rename-window", "-t", "%0", "结算;检查")
 	call("select-pane", "-t", "%0", "-T", "Ready | "+id)
 	a := desktopAlert{pane: Pane{ID: "%0", Agent: "codex", State: "done", Session: "api", Window: "1.0"}, count: 1}
 	const title = "🟢 Codex · 任务已完成"
-	const location = "🖥 dev-box › api:1.0"
+	const location = "🖥 dev-box"
 	const detail = "订单服务 · 校验支付接口"
 	const warp = "\x1b]777;notify;" + title + ";"
 	if got := a.sequence(ctx, "dev-box", "WarpTerminal", true, false); got != warp+"订单服务  "+location+"\a" {
@@ -181,6 +182,18 @@ func TestDesktopDetailAndProtocols(t *testing.T) {
 	if got := a.sequence(ctx, "dev-box", "WarpTerminal", false, true); got != warp+location+"\a" {
 		t.Fatalf("remote pane inherited local details: %q", got)
 	}
+	// A fixed window name is only a fallback in title mode.
+	call("select-pane", "-t", "%0", "-T", "Ready")
+	if got := desktopDetail(ctx, a.pane, true); got != "订单服务 · 结算；检查" {
+		t.Fatalf("missing window name: %q", got)
+	}
+	if got := desktopDetail(ctx, a.pane, false); got != "订单服务" {
+		t.Fatalf("window name in project-only mode: %q", got)
+	}
+	call("rename-window", "-t", "%0", "0:0.0")
+	if got := desktopDetail(ctx, a.pane, true); got != "订单服务" {
+		t.Fatalf("numeric window name: %q", got)
+	}
 	// The same pane now belongs to another program. Neither the new
 	// working directory nor the title belongs in the old notification.
 	call("respawn-pane", "-k", "-t", "%0", "-c", project, "exec sleep 30")
@@ -196,6 +209,21 @@ func TestDesktopDetailAndProtocols(t *testing.T) {
 	call("set", "-g", "@tmux_notify_desktop_title", "on")
 	if state := readTerminalState(ctx, c); !state.notify || !state.showTitle || state.notificationTerm != "iterm" {
 		t.Fatalf("forced terminal settings: %+v", state)
+	}
+}
+
+func TestDesktopLongProject(t *testing.T) {
+	project := strings.Repeat("订单", 9)
+	short := desktopField(project, 30)
+	for _, tc := range []struct{ title, window, want string }{
+		{"", project, short},
+		{project, "修复结算", short + " · 修复结算"},
+		{project, project, short},
+		{project + "测试", "修复结算", short + " · " + project + "测试"},
+	} {
+		if got := desktopSubtitle(project, tc.title, tc.window); got != tc.want {
+			t.Errorf("title %q, window %q: got %q, want %q", tc.title, tc.window, got, tc.want)
+		}
 	}
 }
 
@@ -281,7 +309,7 @@ func TestDesktopDetailTimeout(t *testing.T) {
 	a := desktopAlert{count: 1, pane: Pane{Agent: "claude", ID: "%0", State: "wait", Session: "work", Window: "1.0"}}
 	start := time.Now()
 	got := a.sequence(context.Background(), "host", "osc9", true, true)
-	if time.Since(start) > time.Second || got != "\x1b]9;🟠 Claude Code · 等待你确认或输入  🖥 host › work:1.0\a" {
+	if time.Since(start) > time.Second || got != "\x1b]9;🟠 Claude Code · 等待你确认或输入  🖥 host\a" {
 		t.Fatalf("late or missing fallback after %v: %q", time.Since(start), got)
 	}
 }
