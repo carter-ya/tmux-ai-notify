@@ -104,6 +104,14 @@
         <code id="command">curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh</code>
         <button hidden type="button" aria-live="polite" data-en="Copy command">复制命令</button>
       </div>
+      <details>
+        <summary><span lang="zh-CN">使用 TPM 安装</span><span lang="en">Install with TPM</span></summary>
+        <p><span lang="zh-CN">将这行放在运行 TPM 的命令之前。按前缀键再按大写 <kbd>I</kbd> 安装插件，按前缀键再按大写 <kbd>N</kbd> 下载对应版本并选择工具。<a href="https://github.com/carter-ya/tmux-ai-notify/blob/main/docs/reference.zh-CN.md#tpm">迁移、更新和卸载</a></span><span lang="en">Add this line before TPM starts. Press prefix + <kbd>I</kbd> to install, then prefix + <kbd>N</kbd> to download the matching release and choose agents. <a href="https://github.com/carter-ya/tmux-ai-notify/blob/main/docs/reference.md#tpm">Migration, updates and removal</a></span></p>
+        <div class="command">
+          <code>set -g @plugin 'carter-ya/tmux-ai-notify'</code>
+          <button hidden type="button" aria-live="polite" data-en="Copy plugin line">复制插件配置</button>
+        </div>
+      </details>
       <div class="install-example">
         <ol class="steps">
           <li>

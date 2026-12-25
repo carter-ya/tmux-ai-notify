@@ -562,3 +562,22 @@ tmux 在本地检查 Codex 的交互表单和 agy 完成事件后的后台任务
 - 标题显示空闲或完成时，只检查计划确认框的 `Implement this plan?` 和选中的菜单项。回答中出现的 MCP 表单示例不会覆盖完成状态。
 
 如果窗格太小导致关键提示不可见，或 Codex 更改了英文文案，可能无法识别弹窗。tmux 对每条规则只返回首个匹配行，同屏较早的相似文字可能干扰识别。运行中的输出若完整复现了表单布局和光标位置，也可能被识别为交互请求。
+
+## TPM
+
+在运行 TPM 的命令和 tmux-continuum 插件声明之前添加 `set -g @plugin 'carter-ya/tmux-ai-notify'`，按**前缀键 + 大写 I** 安装。第一次按**前缀键 + 大写 N** 时，插件按仓库的 `VERSION` 下载对应版本，校验 SHA-256 后打开安装菜单，无需 Go。若快捷键被占用，可在 tmux 窗格中执行 `sh "$(tmux show -gqv @tn_tpm_dir)/scripts/tpm.sh" setup`。之后可用 `~/.local/bin/tmux-ai-notify install` 修改设置。
+
+若希望首次加载时自动安装，可在 tmux 配置中明确指定要接入的工具。这会授权安装器写入对应钩子，选择 Codex 时还会配置 shell。请只填写已安装的工具。
+
+```tmux
+set -g @tmux_notify_agents 'codex,claude,agy'
+set -g @tmux_notify_tab 'emoji'
+set -g @tmux_notify_mouse 'keep'
+set -g @plugin 'carter-ya/tmux-ai-notify'
+```
+
+上述三个选项仅用于首次安装。系统通知和会话恢复可以继续使用 `@tmux_notify_desktop` 和 `@tmux_notify_sessions`。安装后重启工具，并在 Codex 的 `/hooks` 核对新命令。普通重载只读取本地配置。按**前缀键 + 大写 U** 更新插件，若仓库版本更高，会在后台下载对应安装包。下载失败时保留已有安装，重新加载配置即可重试。
+
+从独立安装切换到 TPM 时，先安装插件，再执行 `curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh -s -- --tpm --upgrade`。末尾加 `--dry-run` 可预览。安装器只会移除 tmux.conf 里原先由它管理的加载块。若要切换回独立安装，移除插件声明，运行 `~/.local/bin/tmux-ai-notify install --tpm=false --upgrade`。
+
+卸载时先从配置中移除插件声明和相关选项，运行 `~/.local/bin/tmux-ai-notify uninstall`，再按**前缀键 + Alt + 小写 u**。TPM 只清理插件仓库，卸载命令会根据安装记录清理钩子和程序。卸载后请重启相关工具。

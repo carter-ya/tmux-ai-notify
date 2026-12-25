@@ -1,6 +1,7 @@
 package main
 
 var chinese = map[string]string{
+	"let TPM load the plugin instead of adding a source line to tmux.conf": "由 TPM 加载插件，不在 tmux.conf 中添加加载命令",
 	"Check the previous tmux-notify configuration in %s before upgrading.": "请先检查 %s 中的旧版 tmux-notify 配置，再升级。",
 	"The status bar is off in this session.":                               "当前会话已关闭状态栏。",
 	"Resumed in target pane. Original shell kept in window %s.\n":          "已在目标窗格恢复对话。原终端保留在窗口 %s。\n",
@@ -363,7 +364,7 @@ var chinese = map[string]string{
 
 const usageZH = `tmux-ai-notify — 在 tmux 中监控前台 AI 工具
 
-  tmux-ai-notify install                             交互选择工具和功能
+  tmux-ai-notify install [--tpm]                     交互选择工具和功能
   tmux-ai-notify install --agents codex,claude,agy [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off] [--sessions on|off]
   tmux-ai-notify install --upgrade [--desktop on|title|off] [--sessions on|off] [--dry-run]  仅升级已接入的工具
   tmux-ai-notify --version                           查看版本

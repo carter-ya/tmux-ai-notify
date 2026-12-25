@@ -236,3 +236,22 @@ STATE      HOST       AGENT    PANE  SESSION:WIN.PANE  Window · Title / Project
 ```
 
 In this example, connect to `dev-box` and open the panel there to reach `infra:2.0`. Pane IDs such as `%2` can refer to different panes on different servers.
+
+## TPM
+
+Add `set -g @plugin 'carter-ya/tmux-ai-notify'` before TPM starts and before tmux-continuum, then press **Prefix + I**. On first **Prefix + N**, the plugin downloads the release for the checkout’s `VERSION`, checks SHA-256 and opens setup. No Go compiler is required. If the binding is taken, run `sh "$(tmux show -gqv @tn_tpm_dir)/scripts/tpm.sh" setup` in a tmux pane. Use `~/.local/bin/tmux-ai-notify install` for later settings changes.
+
+To skip the first-run menu, explicitly select agents in your tmux configuration. This authorizes setup to write their hooks and, for Codex, the shell integration. Only include tools you have installed.
+
+```tmux
+set -g @tmux_notify_agents 'codex,claude,agy'
+set -g @tmux_notify_tab 'emoji'
+set -g @tmux_notify_mouse 'keep'
+set -g @plugin 'carter-ya/tmux-ai-notify'
+```
+
+These three options apply only during initial setup. Use the existing `@tmux_notify_desktop` and `@tmux_notify_sessions` options for runtime overrides. Restart your agents and verify Codex commands with `/hooks`. A regular reload uses the local installation. **Prefix + U** updates the checkout. If its version is newer, setup downloads the matching release in the background. A failed download leaves the previous installation in place. Reload to retry.
+
+To migrate a standalone installation after installing the plugin, run `curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh -s -- --tpm --upgrade`. Review changes first by appending `--dry-run`. Only the old managed loader is removed from tmux.conf. To switch back, remove the plugin declaration and run `~/.local/bin/tmux-ai-notify install --tpm=false --upgrade`.
+
+To uninstall, remove the plugin declaration and its settings from your config, run `~/.local/bin/tmux-ai-notify uninstall`, then press **Prefix + Alt + u**. TPM removes the checkout only. The uninstall command uses the installation record to remove managed hooks and the binary. Restart affected agents.

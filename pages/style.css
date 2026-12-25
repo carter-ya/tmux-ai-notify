@@ -81,6 +81,8 @@ h3 { font-size: 18px; margin: 0 0 8px }
 code, kbd { font: .94em/1.6 var(--mono); overflow-wrap: anywhere; color: var(--ink) }
 kbd { padding: 2px 6px; border: 1px solid var(--border); box-shadow: 0 1px var(--border); border-radius: 5px; background: white; white-space: nowrap }
 .command code::before { content: "$ "; color: var(--green); user-select: none; font-weight: 700 }
+details summary { cursor: pointer; font-weight: 600; color: var(--green) }
+details .command code::before { content: none }
 .install-example { display: grid; grid-template-columns: 40% 55%; gap: 5%; align-items: center; margin: 28px 0 }
 .steps { display: grid; gap: 24px; margin: 0; padding: 0; list-style: none; counter-reset: steps }
 .steps li { counter-increment: steps }

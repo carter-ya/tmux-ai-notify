@@ -62,7 +62,7 @@ cat > "$tmp/curl" <<'MOCK'
 #!/bin/sh
 set -eu
 while [ "$#" -gt 3 ]; do shift; done
-test "$1" = "https://github.com/carter-ya/tmux-ai-notify/releases/latest/download/$3"
+test "$1" = "https://github.com/carter-ya/tmux-ai-notify/releases/${EXPECTED_DOWNLOAD:-latest/download}/$3"
 test "$2" = "-o"
 cp "$PACKAGES/$3" "$3"
 if [ "${CORRUPT:-}" = yes ] && [ "$3" != SHA256SUMS ]; then
@@ -109,3 +109,18 @@ test -x "$HOME/.local/bin/tmux-ai-notify"
 test ! -e "$HOME/.local/bin/tmux-ai-notify"
 test ! -e "$HOME/.local/share/tmux-ai-notify/install.json"
 test -z "$(ls -A "$TMPDIR")"
+
+# TPM installs use matching release assets, leave the user's config alone
+# and retain the same loader for subsequent settings changes.
+test -x ./tmux-ai-notify.tmux
+sh -n tmux-ai-notify.tmux
+sh -n scripts/tpm.sh
+printf "%s\n" "set -g @plugin 'carter-ya/tmux-ai-notify'" > "$HOME/.tmux.conf"
+cp "$HOME/.tmux.conf" "$tmp/original"
+EXPECTED_DOWNLOAD="download/v$(cat VERSION)" TMUX_NOTIFY_TPM_VERSION="$(cat VERSION)" \
+    sh pages/install.sh --tpm --agents codex > "$tmp/tpm.log"
+grep -Fxq "# tmux-ai-notify TPM $(cat VERSION)" "$HOME/.local/share/tmux-ai-notify/tmux.conf"
+"$HOME/.local/bin/tmux-ai-notify" install --upgrade > "$tmp/tpm-upgrade.log"
+cmp "$tmp/original" "$HOME/.tmux.conf"
+"$tmp/$native/uninstall.sh" > "$tmp/tpm-uninstall.log"
+cmp "$tmp/original" "$HOME/.tmux.conf"

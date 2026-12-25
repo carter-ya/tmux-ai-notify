@@ -223,6 +223,11 @@ main() {
     esac
 
     base=https://github.com/carter-ya/tmux-ai-notify/releases/latest/download
+    # The TPM checkout and its binary must agree, even for a pinned branch.
+    if [ "${1:-}" = --tpm ] && [ -n "${TMUX_NOTIFY_TPM_VERSION:-}" ]; then
+        case "$TMUX_NOTIFY_TPM_VERSION" in *[!0-9.]*) fail 'Invalid TPM version' 'TPM 版本号无效' ;; esac
+        base=https://github.com/carter-ya/tmux-ai-notify/releases/download/v$TMUX_NOTIFY_TPM_VERSION
+    fi
     name=tmux-ai-notify-$os-$arch
     archive=$name.tar.gz
     tmp=$(mktemp -d "${TMPDIR:-/tmp}/tmux-ai-notify.XXXXXXXX")

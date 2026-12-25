@@ -27,6 +27,18 @@ curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh
 
 脚本会下载并校验最新稳定版。需要 `curl`、`tar` 和 `sha256sum` 或 `shasum`，无需 Go 或 sudo。也可以先[预览安装改动](docs/reference.zh-CN.md#预览安装改动)，或[下载安装包手动安装](docs/reference.zh-CN.md#手动安装)。
 
+## 通过 TPM 安装
+
+已使用 [TPM](https://github.com/tmux-plugins/tpm) 时，在 tmux 配置中运行 TPM 的命令之前加入这一行。使用自动会话恢复时，请放在 tmux-continuum 前面。
+
+```tmux
+set -g @plugin 'carter-ya/tmux-ai-notify'
+```
+
+按 **前缀键 + 大写 I** 安装插件，再按 **前缀键 + 大写 N** 下载并校验对应版本，打开安装菜单。勾选工具，按 **Enter** 保存，再按一次关闭提示。重启已接入的工具，并在 Codex 的 `/hooks` 中核对并信任新命令。之后按 **前缀键 + 大写 N** 即可打开面板。若该键已有绑定，插件会保留它。可在 tmux 窗格中运行 `sh "$(tmux show -gqv @tn_tpm_dir)/scripts/tpm.sh" setup` 手动打开安装菜单。
+
+已经通过脚本安装过？按 **前缀键 + 大写 I** 后，再执行一次 `curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh -s -- --tpm --upgrade` 即可移除原安装器管理的加载配置并保留设置。之后按 **前缀键 + 大写 U** 更新。[自动安装与卸载](docs/reference.zh-CN.md#tpm)
+
 ## 看懂状态栏
 
 `❯_ ! 1  ⠋ 2  ✓ 1` 表示 1 个任务在等你回答，2 个正在运行，1 个有新结果。状态栏只统计**当前会话**，快捷面板和终端标签页汇总**同一 tmux 服务下的所有会话**。

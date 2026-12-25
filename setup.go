@@ -103,6 +103,7 @@ type manifest struct {
 	Files      map[string]ownedFile
 	Launchers  map[string]string `json:",omitempty"`
 	Integrity  string            `json:",omitempty"`
+	TPM        bool              `json:",omitempty"`
 }
 
 type change struct {
@@ -352,6 +353,9 @@ func (m *manifest) planFrom(kind, path, exe string, remove bool, oldExe string) 
 			if m.Sessions != "" {
 				config = strings.Replace(config, "sessions=inherit", "sessions="+m.Sessions, 1)
 			}
+			if m.TPM {
+				config = "# tmux-ai-notify TPM " + appVersion + "\n" + config
+			}
 			c.next = []byte(config)
 		} else if kind == "language" {
 			c.next = []byte(m.Language + "\n")
@@ -486,8 +490,9 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	remove := args[0] == "uninstall"
 	flags := commandFlags(args[0])
 	var request, mode, mouse, desktop, sessions string
-	var upgrade bool
+	var upgrade, tpm bool
 	if !remove {
+		flags.BoolVar(&tpm, "tpm", false, tr("let TPM load the plugin instead of adding a source line to tmux.conf"))
 		flags.BoolVar(&upgrade, "upgrade", false, tr("upgrade only installed agents still on PATH"))
 		flags.StringVar(&request, "agents", "", tr("comma-separated agent names or all, omit to select interactively"))
 		flags.StringVar(&mouse, "mouse", "", tr("on enables global mouse mode and status bar clicks (older tmux versions lose default binding notes), keep preserves tmux settings"))
@@ -555,6 +560,12 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			}
 		}
 	}
+	// A regular settings change or upgrade keeps the existing loader.
+	flags.Visit(func(f *flag.Flag) {
+		if f.Name == "tpm" {
+			m.TPM = tpm
+		}
+	})
 	previousVersion := m.AppVersion
 	previousMouse := m.Mouse
 	var info mouseInfo
@@ -582,6 +593,16 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			info = inspectMouse(ctx)
 		}
 		settingsOnly := sessions != "" && request == "" && state.old != nil
+		if upgrade && m.TPM && oldExe == "" {
+			// A tmux server can have a narrower PATH than the user's shell.
+			// Even when no agents are visible, update the binary and snippet.
+			settingsOnly = true
+			for _, a := range m.Agents {
+				if _, err := exec.LookPath(a); err == nil {
+					selected = append(selected, a)
+				}
+			}
+		}
 		if !settingsOnly {
 			selected, err = selectAgents(ctx, request, m.Agents, in, os.Stdout, menu)
 			if err != nil || len(selected) == 0 && !(upgrade && oldExe != "") && (menu == nil || !menu.confirmed) {
@@ -649,7 +670,13 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			}
 		}
 	}
-	kinds := []string{"binary", "snippet", "agents", "tmux"}
+	kinds := []string{"binary", "snippet", "agents"}
+	// Only an explicit switch from standalone to TPM needs to edit the
+	// user's config. Retire that managed block in the same transaction.
+	_, ownsConfig := m.Files["tmux"]
+	if !m.TPM || ownsConfig {
+		kinds = append(kinds, "tmux")
+	}
 	if m.Language != "" {
 		kinds = append(kinds, "language")
 	}
@@ -686,11 +713,11 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		}
 	}
 	out := setupStream(os.Stdout)
-	var tmuxConfig change
+	tmuxConfig := change{path: paths["tmux"]}
 	var changes []change
 	for _, kind := range kinds {
-		// Release the legacy setting in the same transaction as the upgrade.
-		c, err := m.planFrom(kind, paths[kind], paths["binary"], remove || kind == "title", oldExe)
+		retireFile := kind == "title" || kind == "tmux" && m.TPM
+		c, err := m.planFrom(kind, paths[kind], paths["binary"], remove || retireFile, oldExe)
 		if err != nil {
 			return err
 		}
@@ -702,7 +729,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		}
 		c.kind = kind
 		changes = append(changes, c)
-		if kind == "title" {
+		if retireFile {
 			delete(m.Files, kind)
 		}
 	}

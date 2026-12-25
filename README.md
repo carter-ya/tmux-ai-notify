@@ -27,6 +27,18 @@ curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh
 
 The installer downloads and verifies the latest release. It needs `curl`, `tar` and either `sha256sum` or `shasum`. [Preview changes](docs/reference.md#preview-changes) or [install from a release archive](docs/reference.md#manual-installation). No Go or sudo required.
 
+## Install with TPM
+
+If you use [TPM](https://github.com/tmux-plugins/tpm), add this line to your tmux config above the line that runs TPM. For automatic session restore, place it before tmux-continuum.
+
+```tmux
+set -g @plugin 'carter-ya/tmux-ai-notify'
+```
+
+Press **Prefix + I** (capital i) to install the plugin. Press **Prefix + N** to download and verify the matching release, then select your agents. Press **Enter** to save and again to close the receipt. Restart your agents and review the new commands in Codex `/hooks`. **Prefix + N** now opens the panel. If you already use that key, your binding is preserved. Run `sh "$(tmux show -gqv @tn_tpm_dir)/scripts/tpm.sh" setup` in a tmux pane to open setup manually.
+
+Already using the standalone installer? After **Prefix + I**, run `curl -fsSL https://carter-ya.github.io/tmux-ai-notify/install.sh | sh -s -- --tpm --upgrade` once. This removes the managed loader and keeps your settings. Use **Prefix + U** to update. [Automation and removal](docs/reference.md#tpm)
+
 ## Read the status bar
 
 `❯_ ! 1  ⠋ 2  ✓ 1` means one pane needs input, two are running and one has a new result. The status bar counts the **current session**. The panel and terminal tab cover **all sessions on the same tmux server**.

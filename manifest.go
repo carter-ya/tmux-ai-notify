@@ -46,7 +46,7 @@ func (m manifest) checksum() string {
 func (m manifest) validate(paths map[string]string) error {
 	switch m.Version {
 	case 1:
-		if m.Integrity != "" || m.AppVersion != "" || m.Mouse || m.Desktop != "" || m.Sessions != "" || m.Language != "" {
+		if m.Integrity != "" || m.AppVersion != "" || m.Mouse || m.Desktop != "" || m.Sessions != "" || m.Language != "" || m.TPM {
 			return errorf("installation record version mismatch")
 		}
 	case 2:
@@ -65,7 +65,7 @@ func (m manifest) validate(paths map[string]string) error {
 	if !slices.Contains(installTabModes, m.Tab) || len(m.Agents) == 0 {
 		return errorf("missing or invalid display mode or agent list")
 	}
-	required := map[string]bool{"binary": true, "snippet": true, "agents": true, "tmux": true}
+	required := map[string]bool{"binary": true, "snippet": true, "agents": true, "tmux": !m.TPM}
 	if m.Language != "" {
 		if (m.Language != "en" && m.Language != "zh") || m.Files["language"].Digest != digest([]byte(m.Language+"\n")) {
 			return errorf("invalid language preference")
@@ -89,8 +89,8 @@ func (m manifest) validate(paths map[string]string) error {
 			paths[key] = filepath.Join(dir, "hooks.json")
 		}
 	}
-	for key := range required {
-		if _, ok := m.Files[key]; !ok {
+	for key, needed := range required {
+		if _, ok := m.Files[key]; needed && !ok {
 			return errorf("missing file record for %s", key)
 		}
 	}
