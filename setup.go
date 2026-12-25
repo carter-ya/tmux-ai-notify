@@ -106,10 +106,11 @@ type manifest struct {
 }
 
 type change struct {
-	kind      string
-	path      string
-	old, next []byte
-	mode      os.FileMode
+	checkSessionOrder bool
+	kind              string
+	path              string
+	old, next         []byte
+	mode              os.FileMode
 }
 
 func digest(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
@@ -349,11 +350,7 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 	case "tmux":
 		c.next, err = editTmux(c.old, remove)
 		if err == nil && !remove && m.Sessions == "on" {
-			var checkOrder bool
-			c.next, checkOrder = beforeSessionPlugins(c.next)
-			if checkOrder {
-				fmt.Fprintln(os.Stderr, fmt.Sprintf(tr("For automatic restore, load the tmux-notify block before TPM or tmux-continuum. Check the order in %s."), clean(path)))
-			}
+			c.next, c.checkSessionOrder = beforeSessionPlugins(c.next)
 		}
 	case "zshrc", "bashrc", "bash_profile", "bash_login", "profile":
 		block := codexBlock(kind)
@@ -622,12 +619,16 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 			}
 		}
 	}
+	out := setupStream(os.Stdout)
 	var changes []change
 	for _, kind := range kinds {
 		// Release the legacy setting in the same transaction as the upgrade.
 		c, err := m.plan(kind, paths[kind], paths["binary"], remove || kind == "title")
 		if err != nil {
 			return err
+		}
+		if c.checkSessionOrder {
+			out.sessionOrderPath = c.path
 		}
 		c.kind = kind
 		changes = append(changes, c)
@@ -645,7 +646,6 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	}
 	state.kind = "state"
 	changes = append(changes, state)
-	out := setupStream(os.Stdout)
 	if *dry {
 		out.preview(home, changes)
 		if !remove {

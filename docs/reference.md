@@ -125,24 +125,44 @@ Use `tmux-notify codex remove qwen-codex` to unregister a launcher before changi
 
 **With tmux-resurrect already loaded**, run `~/.local/bin/tmux-notify install`, select **Session restore** and press Enter. You can also run `~/.local/bin/tmux-notify install --sessions on`. To enable it while upgrading, run `./install.sh --upgrade --sessions on` from the new source tree or archive and restart running agents. Future upgrades keep your choice.
 
-The installer checks the current tmux server and common plugin directories. It distinguishes loaded plugins from files on disk, saves your preference even if a plugin is missing, and leaves plugin installation and tmux-continuum settings to you.
+**If tmux-resurrect was not found**, you can select **Session restore** and save your preference now. The installer does not download plugins. If you use [TPM](https://github.com/tmux-plugins/tpm), add this line above the command that runs TPM in your tmux configuration (usually `~/.tmux.conf`). Skip the line if it is already present.
 
-For startup restore, load tmux-notify before TPM or tmux-continuum. When you enable integration, the installer moves an unmodified managed block directly following a standalone plugin loader to just before it. If other commands intervene, the loader is conditional or the block was customized, the installer preserves the order and prompts you to check it.
+```tmux
+set -g @plugin 'tmux-plugins/tmux-resurrect'
+```
 
-**If you still need the plugins**, add the following settings **before** the managed `# >>> tmux-notify >>>` block when using [TPM](https://github.com/tmux-plugins/tpm). Keep only the first line for keyboard shortcuts alone.
+In tmux, run `tmux source-file ~/.tmux.conf` (adjust the path if needed), then press the prefix followed by **Shift+i** to install the plugin. For keyboard shortcuts alone, skip to verification. Without TPM, follow the [manual installation instructions for tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect#manual).
+
+**If you see “tmux-resurrect not loaded”**, the installer found plugin files in a common directory but could not confirm that the current tmux server loaded them. Start tmux, check that the plugin is enabled in your configuration and reload the file.
+
+### Optional startup restore
+
+To reopen saved conversations automatically when tmux starts, enable [tmux-continuum](https://github.com/tmux-plugins/tmux-continuum). This example saves every five minutes. Adjust your existing settings to match the order shown and keep only one copy of each section.
 
 ```tmux
 set -g @plugin 'tmux-plugins/tmux-resurrect'
 set -g @plugin 'tmux-plugins/tmux-continuum'
 set -g @continuum-save-interval '5'
 set -g @continuum-restore 'on'
+
+# >>> tmux-notify >>>
+source-file -q ~/.local/share/tmux-notify/tmux.conf
+# <<< tmux-notify <<<
+
+run '~/.tmux/plugins/tpm/tpm'
 ```
 
-Keep a single `run '~/.tmux/plugins/tpm/tpm'` at the end of the config, after the managed block. Reload the config and press the prefix followed by **I** to install plugins. Avoid other AI restore plugins and keep these agents and `:all:` out of `@resurrect-processes`.
+tmux-notify needs to register its restore commands before tmux rebuilds the layout. Place the entire section starting with `# >>> tmux-notify >>>` above the command that runs TPM or, for manual plugin installations, above the command that runs `continuum.tmux`. If you use TPM, reload the configuration and press the prefix followed by **Shift+i** to install new plugins.
+
+The installer only moves an unmodified section immediately following a standalone plugin loader. It preserves the order for custom sections and conditional commands. If it detects startup restore and cannot confirm the order, the installer prompts you to check the file.
+
+### Verify restore
+
+Avoid other AI restore plugins and keep these agents and `:all:` out of `@resurrect-processes`.
 
 1. Check `tmux show-options -gqv @tn_sessions`. A value of `1` means the hooks are registered. For `conflict`, check `@resurrect-hook-post-save-all`, `@resurrect-hook-pre-restore-all` and `@resurrect-hook-post-restore-all`. Existing hooks are preserved. To disable integration, uncheck **Session restore** or run `~/.local/bin/tmux-notify install --sessions off`. Existing `@tmux_notify_sessions` settings apply until you explicitly change the installer setting.
 2. Start the agents, press the prefix followed by **Ctrl+s**, then check the timestamp, pane locations, launchers and directories with `~/.local/bin/tmux-notify sessions list`. If you customized the plugin shortcuts, use the keys shown by the installer. Save again before shutting down.
-3. After rebooting, start tmux on the same socket path and press the prefix followed by **Ctrl+r**. The optional [tmux-continuum](https://github.com/tmux-plugins/tmux-continuum) settings above save every five minutes and attempt restore at server startup. Periodic saves require an active status bar with a positive `status-interval`. Multiple servers can prevent automatic operation.
+3. After rebooting, start tmux on the same socket path. If startup restore is off, press the prefix followed by **Ctrl+r**. Periodic saves require an active status bar with a positive `status-interval`. Multiple servers can prevent automatic operation.
 
 ### Manual recovery and limits
 

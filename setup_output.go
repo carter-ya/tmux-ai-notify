@@ -28,6 +28,7 @@ type setupOutput struct {
 	io.Writer
 	terminal, styled bool
 	plugins          sessionInfo
+	sessionOrderPath string
 }
 
 func setupStream(w io.Writer) setupOutput {
@@ -168,7 +169,7 @@ func (out setupOutput) features(m manifest, info mouseInfo, preview bool) {
 			out.row("", out.paint("33", tr("Allow iTerm2 or Warp to send desktop notifications.")))
 		}
 	}
-	out.row(tr("Session restore"), out.plugins.notice(m.Sessions, preview))
+	out.row(tr("Session restore"), out.plugins.notice(m.Sessions, preview, out.sessionOrderPath))
 	if !out.styled {
 		fmt.Fprintln(out, info.notice(m.Mouse, preview))
 		return

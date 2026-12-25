@@ -427,24 +427,44 @@ agy 的 `Stop` 事件中，错误和超出调用或 Token 上限映射到 ERROR�
 
 **已加载 tmux-resurrect 时**，运行 `~/.local/bin/tmux-notify install`，勾选「会话恢复」并按 Enter 保存即可。也可运行 `~/.local/bin/tmux-notify install --sessions on`。从旧版升级时，在新源码或安装包目录运行 `./install.sh --upgrade --sessions on`，再重启正在使用的 Agent，让标题和钩子生效。
 
-安装器检测当前 tmux 服务和常用插件目录，区分已加载、仅找到插件文件以及未检测到插件。安装器不下载插件，也不修改 tmux-continuum 的设置。未加载插件时，选项会保留，快捷键需等插件加载后才能使用。
+**未检测到 tmux-resurrect 时**，可以先勾选「会话恢复」并保存。安装器只保存设置，不会下载插件。使用 [TPM](https://github.com/tmux-plugins/tpm) 管理插件时，在 tmux 配置文件（通常是 `~/.tmux.conf`）中找到运行 TPM 的那一行，在它之前加上下面这一行。已有的设置无需重复添加。
 
-启动时自动恢复要求 tmux-notify 先于 TPM 或 tmux-continuum 加载。启用会话恢复后，如果未改动的托管块紧跟在独立的插件加载命令之后，安装器会把它移到该命令之前。如果中间还有其他配置、使用条件加载或改过托管块，安装器会保留原顺序并提示检查。
+```tmux
+set -g @plugin 'tmux-plugins/tmux-resurrect'
+```
 
-**还没安装插件时**，使用 [TPM](https://github.com/tmux-plugins/tpm) 的用户可在 tmux 配置的 `# >>> tmux-notify >>>` 托管块**之前**加入以下设置。只需手动快捷键时，保留第一行即可。
+在 tmux 中运行 `tmux source-file ~/.tmux.conf`（按实际配置路径调整），按前缀键再按 **Shift+i** 安装插件。只用快捷键保存和恢复时，到这里就可以验证了。未使用 TPM 时，请按 [tmux-resurrect 的手动安装说明](https://github.com/tmux-plugins/tmux-resurrect#manual) 配置插件。
+
+**提示「tmux-resurrect 未加载」时**，安装器已在常用目录找到插件文件，但未能确认当前 tmux 服务已加载插件。请先启动 tmux，检查配置中是否启用了该插件，再重新加载配置。
+
+### 启动时自动恢复（可选）
+
+如果希望重启 tmux 后自动打开上次保存的对话，可再启用 [tmux-continuum](https://github.com/tmux-plugins/tmux-continuum)。以下示例每 5 分钟保存一次。请对照示例调整已有配置，每段只保留一份。
 
 ```tmux
 set -g @plugin 'tmux-plugins/tmux-resurrect'
 set -g @plugin 'tmux-plugins/tmux-continuum'
 set -g @continuum-save-interval '5'
 set -g @continuum-restore 'on'
+
+# >>> tmux-notify >>>
+source-file -q ~/.local/share/tmux-notify/tmux.conf
+# <<< tmux-notify <<<
+
+run '~/.tmux/plugins/tpm/tpm'
 ```
 
-把已有的 `run '~/.tmux/plugins/tpm/tpm'` 放在托管块之后的配置末尾，只保留一次。重新加载配置，按前缀键再按 **I** 安装插件。请勿同时启用其他 AI 恢复插件，也不要在 `@resurrect-processes` 中添加这些 Agent 或使用 `:all:`。
+tmux-notify 需要在恢复窗格前注册对话恢复命令。请把上例中以 `# >>> tmux-notify >>>` 开头的整段配置放在运行 TPM 的命令之前。手动加载插件时，将它放在运行 `continuum.tmux` 的命令之前。如果使用 TPM，请重新加载配置，按前缀键再按 **Shift+i** 安装新增的插件。
+
+安装器只会自动移动紧跟在独立加载命令后的原始配置段。遇到自定义配置或条件加载时，它会保留原顺序。如果已开启自动恢复，但安装器无法确认加载顺序，它会在安装结果中提示检查配置文件。
+
+### 验证恢复
+
+请勿同时启用其他 AI 恢复插件，也不要在 `@resurrect-processes` 中添加这些 Agent 或使用 `:all:`。
 
 1. 运行 `tmux show-options -gqv @tn_sessions`。输出 `1` 表示已注册。若为 `conflict`，请检查 `@resurrect-hook-post-save-all`、`@resurrect-hook-pre-restore-all` 和 `@resurrect-hook-post-restore-all`。工具会保留其他插件的钩子。要禁用，在安装菜单取消勾选或运行 `~/.local/bin/tmux-notify install --sessions off`。尚未通过安装器明确设置开关时，仍沿用已有的 `@tmux_notify_sessions` 设置。
 2. 打开对话，按前缀键再按 **Ctrl+s** 保存。若自定义了 tmux-resurrect 的保存或恢复键，请使用安装结果显示的按键。用 `~/.local/bin/tmux-notify sessions list` 核对时间、窗格、启动器和目录。关机前可再保存一次。
-3. 重启后，用相同的 tmux 套接字路径启动服务，按前缀键再按 **Ctrl+r**。上例中的 [tmux-continuum](https://github.com/tmux-plugins/tmux-continuum) 会每 5 分钟保存，并在 tmux 服务启动时尝试自动恢复。定时保存要求开启状态栏并将 `status-interval` 设为正数，存在多个服务时可能跳过自动操作。
+3. 重启后，用相同的 tmux 套接字路径启动服务。如未开启自动恢复，按前缀键再按 **Ctrl+r**。定时保存要求开启状态栏并将 `status-interval` 设为正数，存在多个服务时可能跳过自动操作。
 
 ### 手动恢复和限制
 

@@ -293,3 +293,23 @@ func TestInstallLanguage(t *testing.T) {
 	}
 	await("verified")
 }
+
+func TestSessionMenuBeforePluginLoads(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	for _, lang := range []string{"zh", "en"} {
+		t.Setenv("TMUX_NOTIFY_LANG", lang)
+		for _, plugins := range []sessionInfo{{}, {resurrect: true}, {conflict: true, loaded: true}} {
+			m := &installMenu{sessions: true, plugins: plugins, tab: "emoji"}
+			rows := m.rows(nil, nil)
+			for _, width := range []int{30, 52, 72, 80, 100} {
+				screen := m.renderSize(width, 24, nil, rows, installOption(rows, "sessions"), "")
+				if strings.Contains(screen, "Ctrl+") || !strings.Contains(screen, "tmux-resurrect") {
+					t.Fatal(screen)
+				}
+				if width >= 72 && (!strings.Contains(screen, plugins.description()) || !strings.Contains(screen, "AI")) {
+					t.Fatal(screen)
+				}
+			}
+		}
+	}
+}

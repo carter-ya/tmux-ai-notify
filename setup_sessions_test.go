@@ -50,7 +50,7 @@ func TestSessionPluginDetection(t *testing.T) {
 	t.Setenv("TMUX_NOTIFY_LANG", "en")
 	t.Setenv("TMUX_PLUGIN_MANAGER_PATH", "")
 	detect := func() sessionInfo { return inspectSessions(context.Background(), home) }
-	if p := detect(); p.loaded || p.resurrect || p.continuum || !strings.Contains(p.notice("on", true), "Waiting") {
+	if p := detect(); p.loaded || p.resurrect || p.continuum || !strings.Contains(p.notice("on", true, ""), "tmux-resurrect not found") {
 		t.Fatal(p)
 	}
 	install := func(root, name string) {
@@ -62,7 +62,7 @@ func TestSessionPluginDetection(t *testing.T) {
 	}
 	install(filepath.Join(home, ".tmux", "plugins"), "resurrect")
 	install(filepath.Join(home, ".config", "tmux", "plugins"), "continuum")
-	if p := detect(); !p.resurrect || !p.continuum || p.auto || p.loaded || !strings.Contains(p.notice("on", false), "on disk") {
+	if p := detect(); !p.resurrect || !p.continuum || p.auto || p.loaded || !strings.Contains(p.notice("on", false, ""), "tmux-resurrect not loaded") {
 		t.Fatal(p)
 	}
 	custom := t.TempDir()
@@ -94,11 +94,33 @@ func TestSessionInstallLive(t *testing.T) {
 	call("set", "-g", "@continuum-restore", "on")
 	call("set", "-g", "status-right", "#(/tmp/tmux-continuum/scripts/continuum_save.sh)")
 	mustSetup(t, "install", "--agents", "claude", "--sessions", "on")
-	if p := detect(); !p.loaded || !p.linked || !p.periodic || !p.auto || p.conflict || !strings.Contains(p.notice("on", false), "restores at startup") {
+	if p := detect(); !p.loaded || !p.linked || !p.periodic || !p.auto || p.conflict || !strings.Contains(p.notice("on", false, ""), "restores at startup") {
 		t.Fatal(p)
 	}
+	// A status-right override after TPM removes the save command, but
+	// continuum can still run startup restore before our hooks are loaded.
+	call("set", "-g", "status-right", "MY_STATUS")
+	checkOrder := func(want bool) {
+		t.Helper()
+		p := detect()
+		if p.periodic {
+			t.Fatal("reported periodic saves with a custom status line")
+		}
+		for _, preview := range []bool{true, false} {
+			got := p.notice("on", preview, "~/.tmux.conf")
+			if strings.Contains(got, tmuxStart) != want {
+				t.Fatalf("preview=%v, want order warning=%v, got %q", preview, want, got)
+			}
+		}
+	}
+	checkOrder(true)
+	call("set", "-g", "@continuum-restore", "off")
+	checkOrder(false)
+	call("set", "-g", "@continuum-restore", "on")
 	call("set", "-g", "@continuum-save-interval", "0")
 	put(t, filepath.Join(home, "tmux_no_auto_restore"), "")
+	checkOrder(false)
+	call("set", "-g", "status-right", "#(/tmp/tmux-continuum/scripts/continuum_save.sh)")
 	if p := detect(); p.periodic || p.auto {
 		t.Fatal(p)
 	}
@@ -108,7 +130,7 @@ func TestSessionInstallLive(t *testing.T) {
 	}
 	call("set", "-g", sessionHooks[0].key, "other")
 	mustSetup(t, "install", "--sessions", "on")
-	if p := detect(); !p.conflict || p.linked || !strings.Contains(p.notice("on", false), "Blocked") {
+	if p := detect(); !p.conflict || p.linked || !strings.Contains(p.notice("on", false, ""), "Blocked") {
 		t.Fatal(p)
 	}
 	mustSetup(t, "uninstall")
@@ -196,11 +218,11 @@ func TestSessionPluginStatusAndKeys(t *testing.T) {
 	call("set", "-g", "@resurrect-restore", "F6")
 	call("set", "-g", "status", "off")
 	info := detect()
-	if info.periodic || !info.auto || !strings.Contains(info.notice("on", true), "Periodic saves are disabled") {
+	if info.periodic || !info.auto || !strings.Contains(info.notice("on", true, ""), "Periodic saves are disabled") {
 		t.Fatal(info)
 	}
 	menu := &installMenu{plugins: info}
-	for _, got := range []string{menu.example("sessions"), info.notice("on", true)} {
+	for _, got := range []string{menu.example("sessions"), info.notice("on", true, "")} {
 		if !strings.Contains(got, "F5") || !strings.Contains(got, "F6") || strings.Contains(got, "Ctrl+") {
 			t.Fatal(got)
 		}
@@ -232,5 +254,43 @@ func TestSessionContinuumMouseDetection(t *testing.T) {
 	call("set", "-g", "status", "off")
 	if m := inspectMouse(ctx); !m.linked || !strings.Contains(m.clickDetails(true, false), "status bar is off") {
 		t.Fatal("reported clickable status while hidden", m)
+	}
+}
+
+func TestSessionRestoreGuidance(t *testing.T) {
+	t.Setenv("TMUX_NOTIFY_LANG", "zh")
+	const path = "/home/example/.tmux.conf"
+	for _, info := range []sessionInfo{{}, {resurrect: true}, {auto: true, continuum: true}} {
+		preview, saved := info.notice("on", true, path), info.notice("on", false, path)
+		if strings.Contains(preview, "已保存") || !strings.Contains(saved, "设置已保存") {
+			t.Fatal(preview, saved)
+		}
+		for _, got := range []string{preview, saved} {
+			if !strings.Contains(got, "启用插件后生效") || !strings.Contains(got, "reference.zh-CN.md#重启后恢复对话") || strings.Count(got, "tmux-resurrect") != 1 {
+				t.Fatal(got)
+			}
+			if info.resurrect != strings.Contains(got, "未加载") || info.resurrect == strings.Contains(got, "请安装") {
+				t.Fatal(got)
+			}
+			if strings.Contains(got, path) || strings.Contains(got, "continuum") || strings.Contains(got, "Ctrl+") {
+				t.Fatal(got)
+			}
+		}
+	}
+	info := sessionInfo{loaded: true, linked: true}
+	if got := info.notice("on", false, path); got != info.shortcuts() {
+		t.Fatal(got)
+	}
+	info.auto, info.continuum, info.restoreRequested = true, true, true
+	for _, preview := range []bool{true, false} {
+		if got := info.notice("on", preview, path); !strings.Contains(got, "定时保存已关闭") || !strings.Contains(got, path) || !strings.Contains(got, tmuxStart) || !strings.Contains(got, "continuum.tmux") {
+			t.Fatal(got)
+		}
+		if got := info.notice("on", preview, ""); strings.Contains(got, tmuxStart) {
+			t.Fatal(got)
+		}
+		if got := info.notice("off", preview, path); got != tr("Off") {
+			t.Fatal(got)
+		}
 	}
 }

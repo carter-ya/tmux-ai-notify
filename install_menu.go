@@ -98,6 +98,9 @@ func (m *installMenu) toggle(key string, step int) {
 func (m *installMenu) example(key string) string {
 	switch key {
 	case "sessions":
+		if !m.plugins.loaded || m.plugins.conflict {
+			return tr("After a restart, resume an AI chat in its original pane.")
+		}
 		return m.plugins.shortcuts()
 	case "tab":
 		return tabExample(m.tab)

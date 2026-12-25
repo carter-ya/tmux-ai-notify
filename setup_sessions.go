@@ -16,6 +16,7 @@ type sessionInfo struct {
 	manual, linked, conflict bool
 	resurrect, continuum     bool
 	loaded, periodic, auto   bool
+	restoreRequested         bool
 	saveKey, restoreKey      string
 }
 
@@ -59,7 +60,11 @@ func inspectSessions(ctx context.Context, home string) sessionInfo {
 		interval, _ := strconv.Atoi(f[5])
 		refresh, _ := strconv.Atoi(f[8])
 		info.periodic = info.continuum && (f[5] == "" || interval > 0) && f[7] != "off" && f[7] != "0" && refresh > 0
-		info.auto = info.continuum && f[4] == "on" && !fileExists(filepath.Join(home, "tmux_no_auto_restore"))
+		// A custom status-right can hide Continuum's save command without
+		// preventing startup restore. Warn about order even in that case,
+		// but require evidence of a loaded plugin to advertise auto-restore.
+		info.restoreRequested = f[4] == "on" && !fileExists(filepath.Join(home, "tmux_no_auto_restore"))
+		info.auto = info.continuum && info.restoreRequested
 		info.saveKey, info.restoreKey = f[9], f[10]
 		for i, h := range sessionHooks {
 			value := f[hookStart+i]
@@ -105,14 +110,19 @@ func (info sessionInfo) description() string {
 	case info.conflict:
 		return tr("tmux-resurrect hook in use")
 	case info.loaded && info.auto:
-		return tr("tmux-continuum auto-restore")
+		return tr("Restore at startup")
 	case info.loaded:
-		return tr("tmux-resurrect loaded")
-	case info.resurrect:
-		return tr("tmux-resurrect found on disk")
+		return tr("Restore with a shortcut")
 	default:
-		return tr("Requires tmux-resurrect")
+		return tr("Active once plugin is enabled")
 	}
+}
+
+func (info sessionInfo) pluginStatus() string {
+	if info.resurrect {
+		return tr("tmux-resurrect not loaded")
+	}
+	return tr("tmux-resurrect not found")
 }
 
 func (info sessionInfo) hint() string {
@@ -120,10 +130,12 @@ func (info sessionInfo) hint() string {
 	switch {
 	case info.conflict:
 		return tr("tmux-resurrect hook in use.\nExisting hooks are kept.")
-	case !info.loaded && !info.resurrect:
-		return tr("Needs tmux-resurrect.\nInstall and load it first.") + "\n" + privacy
 	case !info.loaded:
-		return tr("tmux-resurrect found.\nCheck it loads in tmux.") + "\n" + privacy
+		action := tr("You can install it later.")
+		if info.resurrect {
+			action = tr("Enable it in tmux.")
+		}
+		return info.pluginStatus() + "\n" + action + "\n" + privacy
 	case info.auto:
 		return tr("Auto-restore at startup.") + "\n" + privacy
 	default:
@@ -131,22 +143,35 @@ func (info sessionInfo) hint() string {
 	}
 }
 
-func (info sessionInfo) notice(mode string, preview bool) string {
+func (info sessionInfo) notice(mode string, preview bool, orderPath string) string {
 	if !info.enabled(mode) {
 		return tr("Off")
 	}
 	switch {
 	case info.conflict:
 		return tr("Blocked by an existing tmux-resurrect hook. Existing hooks are kept.")
-	case !info.loaded && !info.resurrect:
-		return tr("Waiting for tmux-resurrect. Install and load tmux-plugins/tmux-resurrect.")
 	case !info.loaded:
-		return tr("tmux-resurrect found on disk. Check that it loads when tmux starts.")
+		status := tr("Preference saved. Restore will work once the plugin is enabled.")
+		if preview {
+			status = tr("You can save this preference before enabling the plugin.")
+		}
+		action := tr("Install this plugin to save and restore pane layouts.")
+		if info.resurrect {
+			action = tr("Plugin files found. Check your tmux startup settings.")
+		}
+		return status + "\n" + fmt.Sprintf(tr("%s. %s"), info.pluginStatus(), action) + "\n" + tr("Setup guide  https://github.com/carter-ya/tmux-notify/blob/main/docs/reference.md#resume-after-a-restart")
 	case !preview && !info.linked:
 		return tr("Inactive. Check the tmux-resurrect hooks.")
 	}
 	keys := info.shortcuts()
 	switch {
+	case info.restoreRequested && orderPath != "":
+		saves := tr("Periodic saves are disabled.")
+		if info.periodic {
+			saves = tr("tmux-continuum saves periodically.")
+		}
+		order := fmt.Sprintf(tr("Startup restore may skip AI conversations. Check the order in %s.\n  1. The section starting with %s\n  2. The command that runs tpm or continuum.tmux"), clean(orderPath), tmuxStart)
+		return keys + "\n" + saves + "\n" + order
 	case info.auto && info.periodic:
 		return keys + tr("\ntmux-continuum saves periodically and restores at startup.")
 	case info.auto:
@@ -156,6 +181,6 @@ func (info sessionInfo) notice(mode string, preview bool) string {
 	case info.continuum:
 		return keys + tr("\ntmux-continuum found. Automatic restore was not detected.")
 	default:
-		return keys + tr("\nOptional automation requires tmux-continuum.")
+		return keys
 	}
 }
