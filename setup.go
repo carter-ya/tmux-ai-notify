@@ -620,6 +620,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		}
 	}
 	out := setupStream(os.Stdout)
+	var tmuxConfig change
 	var changes []change
 	for _, kind := range kinds {
 		// Release the legacy setting in the same transaction as the upgrade.
@@ -627,8 +628,11 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		if err != nil {
 			return err
 		}
-		if c.checkSessionOrder {
-			out.sessionOrderPath = c.path
+		if kind == "tmux" {
+			tmuxConfig = c
+			if c.checkSessionOrder {
+				out.sessionOrderPath = c.path
+			}
 		}
 		c.kind = kind
 		changes = append(changes, c)
@@ -649,7 +653,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	if *dry {
 		out.preview(home, changes)
 		if !remove {
-			out.plugins = inspectSessions(ctx, home)
+			out.plugins = inspectSessionSetup(ctx, home, m.Sessions, tmuxConfig)
 			out.features(m, info, true)
 		}
 		return nil
@@ -682,7 +686,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		fmt.Printf(tr("Uninstalled tmux-notify. Restart any running instances of %s to stop notifications.\n"), agentList(m.Agents))
 	} else {
 		changed := slices.ContainsFunc(changes, func(c change) bool { return !same(c.old, c.next) })
-		out.plugins = inspectSessions(ctx, home)
+		out.plugins = inspectSessionSetup(ctx, home, m.Sessions, tmuxConfig)
 		out.installResult(m, selected, previousVersion, state.old != nil, changed, inspectMouse(ctx))
 	}
 	return nil

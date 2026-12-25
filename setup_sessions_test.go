@@ -50,7 +50,7 @@ func TestSessionPluginDetection(t *testing.T) {
 	t.Setenv("TMUX_NOTIFY_LANG", "en")
 	t.Setenv("TMUX_PLUGIN_MANAGER_PATH", "")
 	detect := func() sessionInfo { return inspectSessions(context.Background(), home) }
-	if p := detect(); p.loaded || p.resurrect || p.continuum || !strings.Contains(p.notice("on", true, ""), "tmux-resurrect not found") {
+	if p := detect(); p.loaded || p.resurrectPath != "" || p.continuum || !strings.Contains(p.notice("on", true, ""), "tmux-resurrect not found") {
 		t.Fatal(p)
 	}
 	install := func(root, name string) {
@@ -62,13 +62,13 @@ func TestSessionPluginDetection(t *testing.T) {
 	}
 	install(filepath.Join(home, ".tmux", "plugins"), "resurrect")
 	install(filepath.Join(home, ".config", "tmux", "plugins"), "continuum")
-	if p := detect(); !p.resurrect || !p.continuum || p.auto || p.loaded || !strings.Contains(p.notice("on", false, ""), "tmux-resurrect not loaded") {
+	if p := detect(); p.resurrectPath == "" || !p.continuum || p.auto || p.loaded || !strings.Contains(p.notice("on", false, ""), "tmux-resurrect not loaded") {
 		t.Fatal(p)
 	}
 	custom := t.TempDir()
 	t.Setenv("TMUX_PLUGIN_MANAGER_PATH", custom)
 	install(custom, "resurrect")
-	if p := inspectSessions(context.Background(), t.TempDir()); !p.resurrect || p.continuum {
+	if p := inspectSessions(context.Background(), t.TempDir()); p.resurrectPath == "" || p.continuum {
 		t.Fatal(p)
 	}
 }
@@ -260,7 +260,7 @@ func TestSessionContinuumMouseDetection(t *testing.T) {
 func TestSessionRestoreGuidance(t *testing.T) {
 	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	const path = "/home/example/.tmux.conf"
-	for _, info := range []sessionInfo{{}, {resurrect: true}, {auto: true, continuum: true}} {
+	for _, info := range []sessionInfo{{}, {resurrectPath: "/plugins/tmux-resurrect/resurrect.tmux"}, {auto: true, continuum: true}} {
 		preview, saved := info.notice("on", true, path), info.notice("on", false, path)
 		if strings.Contains(preview, "已保存") || !strings.Contains(saved, "设置已保存") {
 			t.Fatal(preview, saved)
@@ -269,7 +269,7 @@ func TestSessionRestoreGuidance(t *testing.T) {
 			if !strings.Contains(got, "启用插件后生效") || !strings.Contains(got, "reference.zh-CN.md#重启后恢复对话") || strings.Count(got, "tmux-resurrect") != 1 {
 				t.Fatal(got)
 			}
-			if info.resurrect != strings.Contains(got, "未加载") || info.resurrect == strings.Contains(got, "请安装") {
+			if (info.resurrectPath != "") != strings.Contains(got, "未加载") {
 				t.Fatal(got)
 			}
 			if strings.Contains(got, path) || strings.Contains(got, "continuum") || strings.Contains(got, "Ctrl+") {

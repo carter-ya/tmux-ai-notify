@@ -143,7 +143,7 @@ func TestSessionMenuSmallTerminal(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	for _, lang := range []string{"en", "zh"} {
 		t.Setenv("TMUX_NOTIFY_LANG", lang)
-		for _, plugins := range []sessionInfo{{}, {resurrect: true}, {loaded: true}, {auto: true, loaded: true}, {conflict: true}} {
+		for _, plugins := range []sessionInfo{{}, {resurrectPath: "/plugins/tmux-resurrect/resurrect.tmux"}, {loaded: true}, {auto: true, loaded: true}, {conflict: true}} {
 			menu := &installMenu{plugins: plugins, sessions: true, tab: "emoji"}
 			rows := menu.rows(nil, nil)
 			screen := menu.renderSize(30, 8, []string{"codex"}, rows, installOption(rows, "sessions"), "")
@@ -298,7 +298,7 @@ func TestSessionMenuBeforePluginLoads(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	for _, lang := range []string{"zh", "en"} {
 		t.Setenv("TMUX_NOTIFY_LANG", lang)
-		for _, plugins := range []sessionInfo{{}, {resurrect: true}, {conflict: true, loaded: true}} {
+		for _, plugins := range []sessionInfo{{}, {resurrectPath: "/plugins/tmux-resurrect/resurrect.tmux"}, {conflict: true, loaded: true}} {
 			m := &installMenu{sessions: true, plugins: plugins, tab: "emoji"}
 			rows := m.rows(nil, nil)
 			for _, width := range []int{30, 52, 72, 80, 100} {

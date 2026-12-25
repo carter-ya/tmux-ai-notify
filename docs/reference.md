@@ -125,15 +125,43 @@ Use `tmux-notify codex remove qwen-codex` to unregister a launcher before changi
 
 **With tmux-resurrect already loaded**, run `~/.local/bin/tmux-notify install`, select **Session restore** and press Enter. You can also run `~/.local/bin/tmux-notify install --sessions on`. To enable it while upgrading, run `./install.sh --upgrade --sessions on` from the new source tree or archive and restart running agents. Future upgrades keep your choice.
 
-**If tmux-resurrect was not found**, you can select **Session restore** and save your preference now. The installer does not download plugins. If you use [TPM](https://github.com/tmux-plugins/tpm), add this line above the command that runs TPM in your tmux configuration (usually `~/.tmux.conf`). Skip the line if it is already present.
+**If tmux-resurrect was not found**, select **Session restore** and save, or preview the steps with `--sessions on --dry-run`. The installer does not download plugins. Choose one method below. Use the config path shown by the installer. These examples assume `~/.tmux.conf` and the default **Ctrl+b** prefix.
 
-```tmux
-set -g @plugin 'tmux-plugins/tmux-resurrect'
+#### Install tmux-resurrect directly
+
+You can restore sessions without a plugin manager. Download the plugin in a terminal. If you see “tmux-resurrect not loaded”, skip the download and use the existing plugin path.
+
+```sh
+git clone https://github.com/tmux-plugins/tmux-resurrect ~/.tmux/plugins/tmux-resurrect
 ```
 
-In tmux, run `tmux source-file ~/.tmux.conf` (adjust the path if needed), then press the prefix followed by **Shift+i** to install the plugin. For keyboard shortcuts alone, skip to verification. Without TPM, follow the [manual installation instructions for tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect#manual).
+Add this line at the end of `~/.tmux.conf` if missing.
 
-**If you see “tmux-resurrect not loaded”**, the installer found plugin files in a common directory but could not confirm that the current tmux server loaded them. Start tmux, check that the plugin is enabled in your configuration and reload the file.
+```tmux
+run-shell '~/.tmux/plugins/tmux-resurrect/resurrect.tmux'
+```
+
+In a tmux pane, run `tmux source-file ~/.tmux.conf`, then [verify restore](#verify-restore).
+
+#### Install with TPM
+
+**If you already use [TPM](https://github.com/tmux-plugins/tpm)**, add just `set -g @plugin 'tmux-plugins/tmux-resurrect'` above the command that starts TPM if missing.
+
+**To start using TPM**, download it in a terminal.
+
+```sh
+git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
+```
+
+Add the following lines at the end of `~/.tmux.conf`. Keep only one copy of each line. If switching from a direct installation, remove the separate `run-shell` line for `resurrect.tmux` to avoid loading it twice.
+
+```tmux
+set -g @plugin 'tmux-plugins/tpm'
+set -g @plugin 'tmux-plugins/tmux-resurrect'
+run '~/.tmux/plugins/tpm/tpm'
+```
+
+In a tmux pane, run `tmux source-file ~/.tmux.conf`. Press **Ctrl+b**, release it, then press **Shift+i** (uppercase I). Wait for TPM to finish installing. Use your own key bindings if customized.
 
 ### Optional startup restore
 

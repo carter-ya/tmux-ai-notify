@@ -427,15 +427,43 @@ agy 的 `Stop` 事件中，错误和超出调用或 Token 上限映射到 ERROR�
 
 **已加载 tmux-resurrect 时**，运行 `~/.local/bin/tmux-notify install`，勾选「会话恢复」并按 Enter 保存即可。也可运行 `~/.local/bin/tmux-notify install --sessions on`。从旧版升级时，在新源码或安装包目录运行 `./install.sh --upgrade --sessions on`，再重启正在使用的 Agent，让标题和钩子生效。
 
-**未检测到 tmux-resurrect 时**，可以先勾选「会话恢复」并保存。安装器只保存设置，不会下载插件。使用 [TPM](https://github.com/tmux-plugins/tpm) 管理插件时，在 tmux 配置文件（通常是 `~/.tmux.conf`）中找到运行 TPM 的那一行，在它之前加上下面这一行。已有的设置无需重复添加。
+**未检测到 tmux-resurrect 时**，勾选「会话恢复」并保存，或用 `--sessions on --dry-run` 预览安装步骤。安装器不会下载插件。按下列两种方式任选一种，配置文件路径以安装器显示的为准。本文以 `~/.tmux.conf` 和默认前缀键 **Ctrl+b** 为例。
 
-```tmux
-set -g @plugin 'tmux-plugins/tmux-resurrect'
+#### 直接安装 tmux-resurrect
+
+只需要恢复会话时，无需安装插件管理器。在终端下载插件。如果提示「tmux-resurrect 未加载」，跳过下载，使用已找到的插件路径。
+
+```sh
+git clone https://github.com/tmux-plugins/tmux-resurrect ~/.tmux/plugins/tmux-resurrect
 ```
 
-在 tmux 中运行 `tmux source-file ~/.tmux.conf`（按实际配置路径调整），按前缀键再按 **Shift+i** 安装插件。只用快捷键保存和恢复时，到这里就可以验证了。未使用 TPM 时，请按 [tmux-resurrect 的手动安装说明](https://github.com/tmux-plugins/tmux-resurrect#manual) 配置插件。
+在 `~/.tmux.conf` 末尾添加下面这一行，已有则跳过。
 
-**提示「tmux-resurrect 未加载」时**，安装器已在常用目录找到插件文件，但未能确认当前 tmux 服务已加载插件。请先启动 tmux，检查配置中是否启用了该插件，再重新加载配置。
+```tmux
+run-shell '~/.tmux/plugins/tmux-resurrect/resurrect.tmux'
+```
+
+在 tmux 窗格中执行 `tmux source-file ~/.tmux.conf`，然后[验证恢复](#验证恢复)。
+
+#### 使用 TPM 安装
+
+**已经在用 [TPM](https://github.com/tmux-plugins/tpm) 时**，只需在启动 TPM 的命令之前加上 `set -g @plugin 'tmux-plugins/tmux-resurrect'`，已有则跳过。
+
+**想开始用 TPM 管理插件时**，先在终端下载 TPM。
+
+```sh
+git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
+```
+
+在 `~/.tmux.conf` 末尾添加以下配置。每行只保留一份。如果之前直接加载了 `resurrect.tmux`，请移除对应的 `run-shell` 行，避免重复加载。
+
+```tmux
+set -g @plugin 'tmux-plugins/tpm'
+set -g @plugin 'tmux-plugins/tmux-resurrect'
+run '~/.tmux/plugins/tpm/tpm'
+```
+
+在 tmux 窗格中执行 `tmux source-file ~/.tmux.conf`。按 **Ctrl+b**，松开后按 **Shift+i**（大写 I），等待 TPM 安装完成。自定义了快捷键时，请使用实际绑定的按键。
 
 ### 启动时自动恢复（可选）
 

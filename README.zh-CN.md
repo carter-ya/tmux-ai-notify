@@ -60,7 +60,7 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
 
 ## 重启后恢复对话
 
-加载 tmux-resurrect 后，在安装菜单勾选 **会话恢复**，按前缀键再按 **Ctrl+s** 保存布局和对话。重启后打开 tmux，按前缀键再按 **Ctrl+r**，把 Codex、Claude Code 和 agy 接回原窗格。也可以让 tmux-continuum 定时保存并在 tmux 启动时恢复。[插件配置与验证](docs/reference.zh-CN.md#重启后恢复对话)
+在安装菜单勾选 **会话恢复** 并保存。如果缺少 tmux-resurrect，按安装器提示直接安装或通过 TPM 安装。插件加载后，按前缀键再按 **Ctrl+s** 保存布局和对话。重启后打开 tmux，按前缀键再按 **Ctrl+r**，把 Codex、Claude Code 和 agy 接回原窗格。也可以让 tmux-continuum 定时保存并在 tmux 启动时恢复。[插件配置与验证](docs/reference.zh-CN.md#重启后恢复对话)
 
 ## 通过 SSH 查看多台机器
 

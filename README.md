@@ -60,7 +60,7 @@ Reopen the menu at any time. It keeps your current selections.
 
 ## Resume after a restart
 
-[Load tmux-resurrect](docs/reference.md#resume-after-a-restart) and select **Session restore** in the installation menu. Press the prefix followed by **Ctrl+s** to save the layout and conversations. After a restart, open tmux and press the prefix followed by **Ctrl+r** to reopen Codex, Claude Code and agy in their original panes. Optionally add tmux-continuum for periodic saves and automatic restore when tmux starts.
+Select **Session restore** and save. If tmux-resurrect is missing, follow the installer’s steps to [install it directly or with TPM](docs/reference.md#resume-after-a-restart). Once loaded, press the prefix followed by **Ctrl+s** to save the layout and conversations. After a restart, open tmux and press the prefix followed by **Ctrl+r** to reopen Codex, Claude Code and agy in their original panes. Optionally add tmux-continuum for periodic saves and automatic restore when tmux starts.
 
 ## Monitor multiple machines
 

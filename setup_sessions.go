@@ -14,7 +14,8 @@ import (
 // mean the plugin has installed its bindings in the current server.
 type sessionInfo struct {
 	manual, linked, conflict bool
-	resurrect, continuum     bool
+	resurrectPath, guide     string
+	live, continuum          bool
 	loaded, periodic, auto   bool
 	restoreRequested         bool
 	saveKey, restoreKey      string
@@ -42,16 +43,19 @@ func inspectSessions(ctx context.Context, home string) sessionInfo {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	var info sessionInfo
+	var serverPluginPath string
 	fields := []string{"#{@tmux_notify_sessions}", "#{@tn_sessions}", "#{@resurrect-save-script-path}",
 		"#{@resurrect-restore-script-path}", "#{@continuum-restore}", "#{@continuum-save-interval}",
 		"#{m:*/scripts/continuum_save.sh*,#{status-right}}", "#{status}", "#{status-interval}",
-		"#{s/[\r\n\t]/ /:@resurrect-save}", "#{s/[\r\n\t]/ /:@resurrect-restore}"}
+		"#{s/[\r\n\t]/ /:@resurrect-save}", "#{s/[\r\n\t]/ /:@resurrect-restore}",
+		"#{s/[\r\n\t]/ /:TMUX_PLUGIN_MANAGER_PATH}"}
 	hookStart := len(fields)
 	for _, h := range sessionHooks {
 		fields = append(fields, "#{"+h.key+"}")
 	}
 	b, err := tmux(ctx, "display-message", "-p", strings.Join(fields, "\t"))
 	if f := strings.Split(strings.TrimSuffix(string(b), "\n"), "\t"); err == nil && len(f) == len(fields) {
+		info.live = true
 		info.manual, info.linked = f[0] == "on", f[1] == "1"
 		info.loaded = pluginScript(f[2]) && pluginScript(f[3])
 		info.continuum = f[6] == "1"
@@ -66,6 +70,7 @@ func inspectSessions(ctx context.Context, home string) sessionInfo {
 		info.restoreRequested = f[4] == "on" && !fileExists(filepath.Join(home, "tmux_no_auto_restore"))
 		info.auto = info.continuum && info.restoreRequested
 		info.saveKey, info.restoreKey = f[9], f[10]
+		serverPluginPath = f[11]
 		for i, h := range sessionHooks {
 			value := f[hookStart+i]
 			if value != "" && (f[1] != "1" || value != sessionHookCommand(h.op)) {
@@ -78,11 +83,13 @@ func inspectSessions(ctx context.Context, home string) sessionInfo {
 	if xdg == "" {
 		xdg = filepath.Join(home, ".config")
 	}
-	for _, root := range []string{os.Getenv("TMUX_PLUGIN_MANAGER_PATH"), filepath.Join(home, ".tmux", "plugins"), filepath.Join(xdg, "tmux", "plugins")} {
+	for _, root := range []string{serverPluginPath, os.Getenv("TMUX_PLUGIN_MANAGER_PATH"), filepath.Join(home, ".tmux", "plugins"), filepath.Join(xdg, "tmux", "plugins")} {
 		if !filepath.IsAbs(root) {
 			continue
 		}
-		info.resurrect = info.resurrect || pluginScript(filepath.Join(root, "tmux-resurrect", "resurrect.tmux"))
+		if script := filepath.Join(root, "tmux-resurrect", "resurrect.tmux"); info.resurrectPath == "" && pluginScript(script) {
+			info.resurrectPath = script
+		}
 		info.continuum = info.continuum || pluginScript(filepath.Join(root, "tmux-continuum", "continuum.tmux"))
 	}
 	return info
@@ -119,7 +126,7 @@ func (info sessionInfo) description() string {
 }
 
 func (info sessionInfo) pluginStatus() string {
-	if info.resurrect {
+	if info.resurrectPath != "" {
 		return tr("tmux-resurrect not loaded")
 	}
 	return tr("tmux-resurrect not found")
@@ -131,9 +138,9 @@ func (info sessionInfo) hint() string {
 	case info.conflict:
 		return tr("tmux-resurrect hook in use.\nExisting hooks are kept.")
 	case !info.loaded:
-		action := tr("You can install it later.")
-		if info.resurrect {
-			action = tr("Enable it in tmux.")
+		action := tr("Save for install steps.")
+		if info.resurrectPath != "" {
+			action = tr("Save for setup steps.")
 		}
 		return info.pluginStatus() + "\n" + action + "\n" + privacy
 	case info.auto:
@@ -155,11 +162,7 @@ func (info sessionInfo) notice(mode string, preview bool, orderPath string) stri
 		if preview {
 			status = tr("You can save this preference before enabling the plugin.")
 		}
-		action := tr("Install this plugin to save and restore pane layouts.")
-		if info.resurrect {
-			action = tr("Plugin files found. Check your tmux startup settings.")
-		}
-		return status + "\n" + fmt.Sprintf(tr("%s. %s"), info.pluginStatus(), action) + "\n" + tr("Setup guide  https://github.com/carter-ya/tmux-notify/blob/main/docs/reference.md#resume-after-a-restart")
+		return status + "\n" + info.pluginStatus() + "\n" + info.guide + tr("Setup guide  https://github.com/carter-ya/tmux-notify/blob/main/docs/reference.md#resume-after-a-restart")
 	case !preview && !info.linked:
 		return tr("Inactive. Check the tmux-resurrect hooks.")
 	}
