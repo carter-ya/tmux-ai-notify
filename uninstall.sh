@@ -9,13 +9,65 @@ fi
 if [ -x ./tmux-notify ] && ! [ ./tmux-notify -ef "$HOME/.local/bin/tmux-notify" ]; then
     exec ./tmux-notify uninstall "$@"
 fi
-# Match language() in i18n.go, including locales such as zh_CN.UTF-8.
-locale_name=${TMUX_NOTIFY_LANG:-auto}
-case "$locale_name" in
-    [Aa][Uu][Tt][Oo]) locale_name=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} ;;
+# Keep this standalone block in sync with i18n.go and the other installers.
+detect_locale() {
+    case "${TMUX_NOTIFY_LANG:-}" in
+        '')
+            pref=${HOME:-}/.local/share/tmux-notify/language
+            if [ -n "${HOME:-}" ] && [ -f "$pref" ] && [ ! -L "$pref" ] &&
+                [ "$(wc -c 2>/dev/null < "$pref")" -eq 3 ] 2>/dev/null &&
+                IFS= read -r saved 2>/dev/null < "$pref"; then
+                case "$saved" in en|zh) printf '%s' "$saved"; return ;; esac
+            fi ;;
+        [Aa][Uu][Tt][Oo]) ;;
+        *) printf '%s' "$TMUX_NOTIFY_LANG"; return ;;
+    esac
+    platform=$(uname -s 2>/dev/null || :)
+    if [ "$platform" = Darwin ]; then
+        apple=$(/usr/bin/defaults read -g AppleLanguages 2>/dev/null |
+            awk -F '[(),"[:space:]]+' '{ for (i=1; i<=NF; i++) if ($i != "") {print $i; exit} }' 2>/dev/null) || apple=
+        if [ -n "$apple" ]; then printf '%s' "$apple"; return; fi
+    fi
+    value=${LANGUAGE:-}
+    while [ "${value#:}" != "$value" ]; do value=${value#:}; done
+    value=${value%%:*}
+    value=${value:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}
+    if [ -z "$value" ] && [ "$platform" = Linux ]; then
+        # SUSE shell settings override the system-wide locale.conf.
+        for file in /etc/sysconfig/language /etc/locale.conf /etc/default/locale \
+            /etc/sysconfig/i18n /etc/env.d/02locale /etc/environment; do
+            [ -f "$file" ] && [ -r "$file" ] || continue
+            # Parse assignments as data. Never source a locale file.
+            value=$(awk '
+                {
+                    sub(/#.*/, "")
+                    sub(/^[[:space:]]+/, "")
+                    sub(/[[:space:]]+$/, "")
+                    sub(/^export[[:space:]]+/, "")
+                    if (FILENAME ~ /\/sysconfig\/language$/) sub(/^RC_/, "")
+                }
+                /^(LANGUAGE|LC_ALL|LC_MESSAGES|LANG)[[:space:]]*=[[:space:]]*("[a-zA-Z0-9_.@:-]*"|\047[a-zA-Z0-9_.@:-]*\047|[a-zA-Z0-9_.@:-]*)$/ {
+                    gsub(/[[:space:]"\047]/, "")
+                    split($0, a, "=")
+                    v[a[1]]=a[2]
+                }
+                END {
+                    n=split(v["LANGUAGE"], a, ":")
+                    for (i=1; i<=n; i++) if (a[i] != "") { print a[i]; exit }
+                    print (v["LC_ALL"] != "" ? v["LC_ALL"] : v["LC_MESSAGES"] != "" ? v["LC_MESSAGES"] : v["LANG"])
+                }' "$file" 2>/dev/null) || value=
+            [ -z "$value" ] || break
+        done
+    fi
+    printf '%s' "$value"
+}
+case "$(detect_locale)" in
+    [Zz][Hh]|[Zz][Hh][_.@-]*) lang=zh ;;
+    *) lang=en ;;
 esac
-case "$locale_name" in
-    [Zz][Hh]|[Zz][Hh][_.@-]*) echo '请从完整的原安装包或源码目录执行 ./uninstall.sh。' >&2 ;;
-    *) echo 'Run ./uninstall.sh from the complete original release bundle or source directory.' >&2 ;;
-esac
+if [ "$lang" = zh ]; then
+    echo '请从完整的原安装包或源码目录执行 ./uninstall.sh。' >&2
+else
+    echo 'Run ./uninstall.sh from the complete original release bundle or source directory.' >&2
+fi
 exit 1

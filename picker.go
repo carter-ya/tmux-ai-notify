@@ -58,6 +58,7 @@ func withPicker(fd int, out io.Writer, run func() error) (err error) {
 const pasteStart, pasteEnd = "\x1b[200~", "\x1b[201~"
 
 func runPicker(ctx context.Context, fd int, out io.Writer, available, installed []string, menu *installMenu) ([]string, error) {
+	defer func() { installLanguage = "" }()
 	var options []string
 	for _, name := range available {
 		if !slices.Contains(installed, name) {
@@ -69,7 +70,10 @@ func runPicker(ctx context.Context, fd int, out io.Writer, available, installed 
 	}
 	checked := make([]bool, len(options))
 	cursor := 0
-	var beforeAll []bool
+	// A and L may start unbracketed text. Keep one undo step until
+	// the next key distinguishes a shortcut from e.g. "all" or "ls".
+	var undo func()
+	lastKey := ""
 	rejected := false
 	hint := ""
 	for {
@@ -89,10 +93,31 @@ func runPicker(ctx context.Context, fd int, out io.Writer, available, installed 
 		if rejected && len(key) == 1 {
 			continue
 		}
-		previous := beforeAll
-		beforeAll = nil
+		previous, previousKey := undo, lastKey
+		undo, lastKey = nil, key
 		rejected = false
 		hint = ""
+		// Leave ambiguous AL, LA and LL to the rejection path below.
+		// AA still clears the selection, and Ctrl+A is unambiguous.
+		if key == "\x01" || (key == "a" || key == "A") && previousKey != "l" && previousKey != "L" {
+			before := slices.Clone(checked)
+			undo = func() { checked = before }
+			all := slices.Contains(checked, false)
+			for i := range checked {
+				checked[i] = all
+			}
+			continue
+		}
+		if (key == "l" || key == "L") && menu != nil && (previous == nil || previousKey == "\x01") {
+			before := menu.language
+			undo = func() { menu.language, installLanguage = before, before }
+			menu.language = "zh"
+			if language() == "zh" {
+				menu.language = "en"
+			}
+			installLanguage = menu.language
+			continue
+		}
 		switch key {
 		case "\x1b[A", "\x1bOA", "k":
 			cursor = (cursor + len(rows) - 1) % len(rows)
@@ -112,12 +137,6 @@ func runPicker(ctx context.Context, fd int, out io.Writer, available, installed 
 				}
 				menu.toggle("tab", step)
 			}
-		case "a", "A", "\x01":
-			beforeAll = slices.Clone(checked)
-			all := slices.Contains(checked, false)
-			for i := range checked {
-				checked[i] = all
-			}
 		case "\r", "\n":
 			var selected []string
 			for i, name := range options {
@@ -135,9 +154,8 @@ func runPicker(ctx context.Context, fd int, out io.Writer, available, installed 
 			}
 			return selected, nil
 		default:
-			// Undo an accidental select-all at the start of a name like "agy".
 			if previous != nil && len(key) == 1 {
-				checked = previous
+				previous()
 			}
 			rejected = true
 			hint = tr("Press ↑/↓ to continue or Esc to cancel")

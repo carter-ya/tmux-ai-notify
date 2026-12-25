@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -17,28 +18,98 @@ import (
 )
 
 func TestLanguage(t *testing.T) {
-	for _, tc := range []struct{ override, all, messages, lang, want string }{
-		{"", "", "", "", "en"},
-		{"", "", "", "zh_CN.UTF-8", "zh"},
-		{"auto", "", "zh-Hans", "fr_FR", "zh"},
-		{"", "C", "zh_CN", "zh_CN", "en"},
-		{"", "POSIX", "", "zh", "en"},
-		{"zh", "en_US", "", "", "zh"},
-		{"en", "zh_CN", "", "", "en"},
-		{"ZH-TW", "en", "", "", "zh"},
-		{"zhang", "", "", "zh", "en"},
-		{"de", "", "", "zh", "en"},
+	// Run the same inputs through the standalone installer and the CLI,
+	// independent of the host's OS, locale files and saved preferences.
+	for _, tc := range []struct {
+		name, override, saved, apple, languages, all, messages, lang, want string
+		files                                                              map[string]string
+	}{
+		{name: "empty", want: "en"},
+		{name: "lang", lang: "zh_CN.UTF-8", want: "zh"},
+		{name: "auto", override: "auto", saved: "en", messages: "zh-Hans", lang: "fr_FR", want: "zh"},
+		{name: "C", all: "C", messages: "zh_CN", lang: "zh_CN", want: "en"},
+		{name: "POSIX", all: "POSIX", lang: "zh", want: "en"},
+		{name: "override", override: "zh", saved: "en", all: "en_US", want: "zh"},
+		{name: "override english", override: "en", apple: "(zh-Hans)", want: "en"},
+		{name: "override region", override: "ZH-TW", all: "en", want: "zh"},
+		{name: "invalid", override: "zhang", lang: "zh", want: "en"},
+		{name: "unsupported", override: "de", lang: "zh", want: "en"},
+		{name: "mac", apple: "(\n    \"zh-Hans-CN\",\n    \"en-US\"\n)", all: "en_US.UTF-8", want: "zh"},
+		{name: "mac first only", apple: "(\n    en,\n    \"zh-Hans\"\n)", lang: "zh_CN", want: "en"},
+		{name: "mac fallback", apple: "()", lang: "zh_CN", want: "zh"},
+		{name: "saved mac", saved: "en", apple: "(zh-Hans)", want: "en"},
+		{name: "saved linux", saved: "zh", languages: "en:zh", want: "zh"},
+		{name: "bad pref", saved: "xx", lang: "zh", want: "zh"},
+		{name: "extra lines", saved: "en\nextra", lang: "zh", want: "zh"},
+		{name: "language list", languages: "zh_CN:zh:en", all: "en_US", want: "zh"},
+		{name: "first only", languages: "en:zh", lang: "zh", want: "en"},
+		{name: "session", lang: "en_US.UTF-8", files: map[string]string{"locale.conf": "LANG=zh_CN"}, want: "en"},
+		{name: "Debian 13 and Ubuntu 24", files: map[string]string{"locale.conf": "# LANG=en\nLANG=\"zh_CN.UTF-8\" # comment", "default/locale": "LANG=en"}, want: "zh"},
+		{name: "Debian 12 and Ubuntu 22", files: map[string]string{"locale.conf": "LC_TIME=en", "default/locale": "LANG=en\nLANGUAGE='zh:en'"}, want: "zh"},
+		{name: "Fedora RHEL Arch", files: map[string]string{"locale.conf": "LANG=en\nLC_MESSAGES=zh_CN.utf8"}, want: "zh"},
+		{name: "legacy Red Hat", files: map[string]string{"sysconfig/i18n": "LANG=\"zh_CN.UTF-8\"\nSUPPORTED=\"en_US:en\""}, want: "zh"},
+		{name: "openSUSE", files: map[string]string{"sysconfig/language": "RC_LANG=\"en_US\"\nRC_LC_MESSAGES=\"zh_CN\"", "locale.conf": "LANG=en"}, want: "zh"},
+		{name: "SUSE empty overrides", files: map[string]string{"sysconfig/language": "RC_LANG=\"\"\nRC_LC_ALL=''", "locale.conf": "LANG=zh"}, want: "zh"},
+		{name: "SUSE LC_ALL", files: map[string]string{"sysconfig/language": "RC_LANG=zh\nRC_LC_ALL=C"}, want: "en"},
+		{name: "Gentoo", files: map[string]string{"env.d/02locale": "LANG=\"zh_CN.UTF-8\""}, want: "zh"},
+		{name: "environment fallback", files: map[string]string{"environment": "OTHER=de_DE\n export  LANG = 'zh_CN.UTF-8' # user setting"}, want: "zh"},
+		{name: "Alpine session", lang: "zh_CN.UTF-8", files: map[string]string{"environment": "LANG=C.UTF-8"}, want: "zh"},
+		{name: "precedence", files: map[string]string{"locale.conf": "LC_MESSAGES=en\nLANG=zh", "default/locale": "LANG=zh"}, want: "en"},
+		{name: "no shell evaluation", files: map[string]string{"locale.conf": "touch injected\nLANG=$(touch injected)", "default/locale": "LANG=zh"}, want: "zh"},
 	} {
-		t.Setenv("TMUX_NOTIFY_LANG", tc.override)
-		t.Setenv("LC_ALL", tc.all)
-		t.Setenv("LC_MESSAGES", tc.messages)
-		t.Setenv("LANG", tc.lang)
-		if got := language(); got != tc.want {
-			t.Errorf("%+v: got %q", tc, got)
-		}
-		out, err := exec.Command("sh", "pages/install.sh", "--help").Output()
-		if err != nil || !strings.Contains(string(out), map[string]string{"zh": "勾选", "en": "choose agents"}[tc.want]) {
-			t.Errorf("installer %+v: %v %s", tc, err, out)
+		t.Run(tc.name, func(t *testing.T) {
+			home := isolated(t)
+			if tc.saved != "" {
+				put(t, filepath.Join(shareDir(home), "language"), tc.saved+"\n")
+			}
+			etc := filepath.Join(home, "etc")
+			for name, content := range tc.files {
+				put(t, filepath.Join(etc, name), content)
+			}
+			t.Setenv("TMUX_NOTIFY_LANG", tc.override)
+			t.Setenv("LANGUAGE", tc.languages)
+			t.Setenv("LC_ALL", tc.all)
+			t.Setenv("LC_MESSAGES", tc.messages)
+			t.Setenv("LANG", tc.lang)
+			platform := "linux"
+			if tc.apple != "" {
+				platform = "darwin"
+			}
+			detect := func() string {
+				return detectLanguage(platform, func() string { return firstAppleLanguage(tc.apple) }, etc)
+			}
+			if got := resolveLanguage(tc.override, readSavedLanguage, detect); got != tc.want {
+				t.Errorf("CLI got %q, want %q", got, tc.want)
+			}
+			t.Setenv("APPLE_LANGUAGES", tc.apple)
+			script := strings.NewReplacer("uname -s", "echo "+map[string]string{"linux": "Linux", "darwin": "Darwin"}[platform],
+				"/usr/bin/defaults read -g AppleLanguages", `printf '%s\n' "$APPLE_LANGUAGES"`,
+				"/etc/", `"$HOME"/etc/`).Replace(get(t, "pages/install.sh"))
+			shells := []string{"/bin/sh"}
+			if dash, err := exec.LookPath("dash"); err == nil && !samePath(dash, "/bin/sh") {
+				shells = append(shells, dash)
+			}
+			for _, shell := range shells {
+				cmd := exec.Command(shell, "-c", script, "sh", "--help")
+				cmd.Dir = home
+				out, err := cmd.CombinedOutput()
+				if err != nil || !strings.Contains(string(out), map[string]string{"zh": "勾选", "en": "choose agents"}[tc.want]) {
+					t.Errorf("installer %s: %v %s", shell, err, out)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(home, "injected")); !os.IsNotExist(err) {
+				t.Fatal("executed locale file")
+			}
+		})
+	}
+}
+
+func TestStandaloneLocaleBlocks(t *testing.T) {
+	script := get(t, "pages/install.sh")
+	block := script[strings.Index(script, "detect_locale()"):strings.Index(script, "msg()")]
+	for _, name := range []string{"install.sh", "uninstall.sh"} {
+		if !strings.Contains(get(t, name), strings.TrimSpace(block)) {
+			t.Errorf("%s locale logic differs", name)
 		}
 	}
 }

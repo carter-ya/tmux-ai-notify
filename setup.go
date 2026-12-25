@@ -98,6 +98,7 @@ type manifest struct {
 	Mouse      bool   `json:",omitempty"`
 	Desktop    string `json:",omitempty"`
 	Sessions   string `json:",omitempty"`
+	Language   string `json:",omitempty"`
 	Agents     []string
 	Files      map[string]ownedFile
 	Launchers  map[string]string `json:",omitempty"`
@@ -230,6 +231,7 @@ func configPaths(home string) map[string]string {
 		"binary":       filepath.Join(home, ".local", "bin", "tmux-notify"),
 		"snippet":      filepath.Join(shareDir(home), "tmux.conf"),
 		"agents":       filepath.Join(shareDir(home), "agents"),
+		"language":     filepath.Join(shareDir(home), "language"),
 		"codex":        filepath.Join(codex, "hooks.json"),
 		"title":        filepath.Join(codex, "config.toml"),
 		"zshrc":        filepath.Join(zsh, ".zshrc"),
@@ -308,7 +310,7 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 		target = "codex"
 	}
 	switch target {
-	case "binary", "snippet", "agents":
+	case "binary", "snippet", "agents", "language":
 		if remove {
 			return c, errorf("%s was modified and left untouched, move it aside before uninstalling", path)
 		}
@@ -333,6 +335,8 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 				config = strings.Replace(config, "sessions=inherit", "sessions="+m.Sessions, 1)
 			}
 			c.next = []byte(config)
+		} else if kind == "language" {
+			c.next = []byte(m.Language + "\n")
 		} else {
 			c.next = []byte(strings.Join(m.Agents, ",") + "\n")
 		}
@@ -398,10 +402,10 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 	}
 	if !remove {
 		// Never claim edits made after installation as part of the original backup.
-		if !owned || record.Digest == digest(c.old) || kind == "binary" || kind == "snippet" || kind == "agents" {
+		if !owned || record.Digest == digest(c.old) || dedicatedFile(kind) {
 			record.Digest = digest(c.next)
 		}
-		if owned || target == "codex" || !same(c.old, c.next) || kind == "binary" || kind == "snippet" || kind == "agents" {
+		if owned || target == "codex" || !same(c.old, c.next) || dedicatedFile(kind) {
 			m.Files[kind] = record
 		}
 	}
@@ -536,6 +540,11 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 				return err
 			}
 		}
+		if menu != nil && menu.confirmed && menu.language != "" {
+			m.Language = menu.language
+			installLanguage = menu.language
+			defer func() { installLanguage = "" }()
+		}
 		if _, err := exec.LookPath("tmux"); err != nil {
 			return errorf("install tmux first, configuration unchanged")
 		}
@@ -578,6 +587,9 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		m.Tab = mode
 	}
 	kinds := []string{"binary", "snippet", "agents", "tmux"}
+	if m.Language != "" {
+		kinds = append(kinds, "language")
+	}
 	for _, a := range selected {
 		kinds = append(kinds, a)
 		if !slices.Contains(m.Agents, a) {
@@ -604,7 +616,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	}
 	if remove {
 		kinds = extraHookKeys(m.Launchers, paths)
-		for _, k := range append([]string{"tmux", "title", "codex", "claude", "agy", "agents", "snippet", "binary"}, codexShellFiles...) {
+		for _, k := range append([]string{"tmux", "title", "codex", "claude", "agy", "language", "agents", "snippet", "binary"}, codexShellFiles...) {
 			if _, ok := m.Files[k]; ok {
 				kinds = append(kinds, k)
 			}

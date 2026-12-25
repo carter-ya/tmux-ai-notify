@@ -21,7 +21,7 @@
 curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
 ```
 
-1. **选择工具**。用 ↑/↓ 移动，空格勾选，按 Enter 安装。默认开启标签页状态。想收到桌面提醒，请同时勾选「系统通知」。
+1. **选择工具**。用 ↑/↓ 移动，空格勾选，按 **L** 可切换中英文，按 Enter 安装并保存选择。默认开启标签页状态。想收到桌面提醒，请同时勾选「系统通知」。
 2. **在 tmux 里启动选中的工具**。已经在运行的工具需要重启。使用 Codex 时，**新开一个 tmux 窗格**，输入 `codex`，再用 `/hooks` 核对并信任 tmux-notify 的命令。
 3. **打开快捷面板**。按 tmux 前缀键（默认 **Ctrl+b**），松开后按大写 **N**。用 ↑/↓ 选中窗格，按 Enter 跳转。
 
@@ -56,7 +56,7 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
 - **标签页状态**会显示 `🔴 !1 ⠋2 ✓1 dev01` 这样的计数。按 ←/→ 切换样式，按空格可关闭。
 - **点击状态栏打开面板**会启用 tmux 全局鼠标模式，影响滚动和文本选择。
 
-[预览标签页样式](https://carter-ya.github.io/tmux-notify/?lang=zh-CN#alerts) · [排查系统通知](docs/reference.zh-CN.md#iterm2-和-warp-系统通知) · [切换终端语言](docs/reference.zh-CN.md#语言设置)
+[预览标签页样式](https://carter-ya.github.io/tmux-notify/?lang=zh-CN#alerts) · [排查系统通知](docs/reference.zh-CN.md#iterm2-和-warp-系统通知) · [切换界面语言](docs/reference.zh-CN.md#语言设置)
 
 ## 重启后恢复对话
 

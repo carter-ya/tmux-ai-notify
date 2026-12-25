@@ -64,7 +64,8 @@ func (out setupOutput) row(label, value string) {
 func (out setupOutput) preview(home string, changes []change) {
 	labels := map[string]string{
 		"binary": tr("program"), "snippet": tr("status bar configuration"), "agents": tr("agent list"),
-		"tmux": tr("tmux configuration"), "title": tr("Codex title settings"), "state": tr("install record and backups"),
+		"language": tr("language preference"),
+		"tmux":     tr("tmux configuration"), "title": tr("Codex title settings"), "state": tr("install record and backups"),
 	}
 	out.heading("📋", tr("Preview"))
 	fmt.Fprintln(out, tr("These changes are a preview. No files will be modified."))

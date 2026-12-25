@@ -169,7 +169,25 @@ curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | NO_COLOR=1 sh -s
 
 ## 语言设置
 
-安装脚本和命令行依次读取 `TMUX_NOTIFY_LANG`、`LC_ALL`、`LC_MESSAGES` 和 `LANG`，采用第一个非空值。`zh`、`zh_CN.UTF-8`、`zh-Hans` 等中文环境显示简体中文，其他环境（包括 C、POSIX 和未设置语言时）显示英文。`TMUX_NOTIFY_LANG=auto` 表示跟随终端。
+在安装菜单按 **L** 切换中英文，按 **Enter** 确认。只有手动切换并成功保存后，安装器才会把选择写入 `~/.local/share/tmux-notify/language`。取消和 `--dry-run` 都不会写入。后续命令、面板、通知、升级和卸载会沿用这个选择。卸载完成后会删除偏好。
+
+切换语言后要立即全选，请按 **Ctrl+A**。菜单会把连续输入的 `AL`、`LA`、`LL`（不区分大小写）当作可能粘贴的文字，撤销刚才的快捷键操作并忽略回车。按 **↑** 或 **↓** 即可继续。
+
+`TMUX_NOTIFY_LANG=zh` 或 `en` 优先于已保存的语言。`TMUX_NOTIFY_LANG=auto` 会临时跳过已保存的选择。没有保存过选择时，默认自动检测。
+
+- **macOS** 优先读取系统首选语言 `AppleLanguages` 的第一项，读取失败时使用会话语言。
+- **Linux** 先读取当前会话的语言。SSH 可能传递客户端的设置。如果会话没有指定语言，安装脚本和命令行按下表顺序查找，采用第一个含有效语言设置的文件，无需运行 systemd。
+
+| 配置文件 | 常见用途 |
+| --- | --- |
+| `/etc/sysconfig/language` | openSUSE、SUSE 的 shell 语言设置，支持 `RC_LANG`、`RC_LC_ALL` 和 `RC_LC_MESSAGES` |
+| `/etc/locale.conf` | Debian 13、Ubuntu 24.04、Fedora、RHEL、Arch Linux 等 |
+| `/etc/default/locale` | Debian 12、Ubuntu 22.04 等 |
+| `/etc/sysconfig/i18n` | 旧版 Red Hat 系发行版 |
+| `/etc/env.d/02locale` | Gentoo |
+| `/etc/environment` | 通用环境变量，作为最后的备选 |
+
+会话和每个文件内都按 `LANGUAGE`（冒号分隔的首个非空项）、`LC_ALL`、`LC_MESSAGES`、`LANG` 的顺序取值。只读取直接赋值，不执行配置文件中的命令。`zh`、`zh_CN.UTF-8`、`zh-Hans` 等显示简体中文，其他值（含 C、POSIX）或未检测到语言时显示英文。
 
 ```sh
 TMUX_NOTIFY_LANG=zh ~/.local/bin/tmux-notify list
@@ -395,6 +413,8 @@ Claude 和 agy 的 hooks 会核对 TMUX_PANE 与前台命令，识别原生命�
 
 agy 的 `Stop` 事件中，错误和超出调用或 Token 上限映射到 ERROR，`USER_CANCELED` 映射到 IDLE。如果取消时未收到相应事件，状态可能停留在 RUN 或 WAIT。
 
+主会话发出完成事件后，如果输入光标下方仍有带圆点和计时的 `Agent(...)` 任务行，tmux-notify 会继续显示 RUN。任务行消失后，按最新的 hook 事件和已读记录显示状态。若窗格太窄，任务行被截断或换行，可能仍会提前显示 DONE。
+
 ## 重启后恢复对话
 
 [tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect) 保存并重建布局，tmux-notify 在对应窗格中用原 ID 打开对话，等待你继续输入。不会重放提示词、历史命令或中断的任务。默认关闭此集成。
@@ -484,7 +504,7 @@ STATE      HOST       AGENT    PANE  SESSION:WIN.PANE  窗口名 · 标题 / 项
 
 工具从 hook 输入中读取状态和对话识别所需的字段。Codex 原生 hook 在用户缓存目录的 `tmux-notify/codex/` 中以完整线程 ID 为文件名记录状态，SessionEnd 尝试清除。Claude 和 agy 使用窗格选项 `@tmux_notify` 记录状态，使用 `@tn_session` 暂存对话 ID 和前台进程标识。恢复布局期间，`@tn_before_restore` 暂存原窗格编号和已识别的 Codex 标题及进程标识，恢复后钩子读取并清除这条记录。SSH 快照包含会话名、窗口与窗格编号、Agent 名和状态，不包含标题、线程 ID、提示词、命令参数或输出。会话名本身可能含项目名。
 
-tmux 仅在前台运行 Codex 的窗格内检查可见内容。弹窗识别只返回匹配结果、行号和光标位置，不传出或保存屏幕文本。
+tmux 在本地检查 Codex 的交互表单和 agy 完成事件后的后台任务行。如果首个匹配的 agy 任务行在光标所在行或上方，tmux-notify 会在本机内存中检查光标下方的可见行。它不会读取滚动历史，也不会把屏幕文本写入粘贴缓冲区、日志或 SSH 快照。
 
 - 标题显示运行中时，工具按顺序检查 MCP 表单的字段编号、表单内容和提交提示，并用光标位置排除已滚过的示例。普通表单会检查服务器名称和拒绝提示，支持必填字段、多字段和换行的页脚。工具授权框即使没有 `Server:`，也可以通过允许、取消选项和当前选中标记识别。
 - 标题显示空闲或完成时，只检查计划确认框的 `Implement this plan?` 和选中的菜单项。回答中出现的 MCP 表单示例不会覆盖完成状态。

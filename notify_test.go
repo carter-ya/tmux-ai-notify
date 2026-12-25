@@ -129,6 +129,18 @@ func TestPaneStopAcrossServerRestart(t *testing.T) {
 	}
 }
 
+func TestAgyChangedForeground(t *testing.T) {
+	ctx, call := configServer(t)
+	// The pane now belongs to another command with its own matching record.
+	// An old agy Stop must not authorize capturing the new command's output.
+	call("set-option", "-pF", "-t", "%0", paneOption, "agy:done:#{pane_current_command}:100000000000")
+	raw := "%0\t0\tagy\tagy:done:agy:100000000000\t0.0\tpersonal\t1:0:24\t\t100"
+	got := activeSnapshot(ctx, raw)
+	if len(got.Panes) != 1 || got.Panes[0].State != "unknown" || got.Panes[0].completion != "" {
+		t.Fatalf("accepted different foreground command: %+v", got)
+	}
+}
+
 func TestCodexBackgroundTerminal(t *testing.T) {
 	isolated(t)
 	const id = "11111111-1111-7111-8111-111110000000"
@@ -268,10 +280,10 @@ esac`
 // real agent, reading any user credentials or contacting a model.
 func TestForegroundHelper(t *testing.T) {
 	if os.Getenv("TN_FOREGROUND_TEST") == "1" {
-		if filepath.Base(os.Args[0]) == "codex" {
+		if name := filepath.Base(os.Args[0]); name == "codex" || name == "agy" {
 			scan := bufio.NewScanner(os.Stdin)
 			for scan.Scan() {
-				// Redraw the simulated picker, then signal the completed frame.
+				// Redraw the simulated screen, then signal the completed frame.
 				_, _ = os.Stdout.WriteString("\033[2J\033[H" + strings.ReplaceAll(scan.Text(), `\n`, "\n") + "\033]2;rendered\007")
 			}
 			return
@@ -356,6 +368,24 @@ func TestTmux(t *testing.T) {
 				break
 			}
 			time.Sleep(10 * time.Millisecond)
+		}
+		render := func(screen string) {
+			t.Helper()
+			if _, err = tmux(ctx, "select-pane", "-t", "%0", "-T", "drawing", ";",
+				"send-keys", "-t", "%0", "-l", strings.ReplaceAll(screen, "\n", `\n`), ";",
+				"send-keys", "-t", "%0", "Enter"); err != nil {
+				t.Fatal(err)
+			}
+			for {
+				title, err := tmux(ctx, "display-message", "-p", "-t", "%0", "#{pane_title}")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.TrimSpace(string(title)) == "rendered" {
+					return
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
 		}
 		assertState := func(want string) {
 			t.Helper()
@@ -453,6 +483,78 @@ func TestTmux(t *testing.T) {
 				send("agy", `{"hookEventName":"Stop","terminationReason":"`+reason+`"}`)
 				assertState(want)
 			}
+			// A main conversation can stop while a background reviewer is still running.
+			const review = "  ● Agent(research: Code Reviewer) · Gemini Neon  Checking changes... · 9m21s"
+			const prompt = "────────────\n> \n────────────\n"
+			const active = prompt + review + "\033[2;3H"
+			render(active)
+			// A restored Stop stays stale even if the screen already contains
+			// a background task. Check the fast and ambiguous lookup paths.
+			if _, err = tmux(ctx, "set-option", "-p", "-t", "%0", paneOption, "agy:done:agy:1000000000"); err != nil {
+				t.Fatal(err)
+			}
+			assertState("idle")
+			const history = review + "\n" + prompt
+			render(history + review + "\033[3;3H")
+			assertState("idle")
+			// Stop times in the tmux startup second are still current.
+			if _, err = tmux(ctx, "set-option", "-pF", "-t", "%0", paneOption, "agy:done:agy:#{start_time}000000000"); err != nil {
+				t.Fatal(err)
+			}
+			assertState("run")
+			render(active)
+			assertState("run")
+			send("agy", `{"hookEventName":"Stop","terminationReason":"NO_TOOL_CALL"}`)
+			assertState("run")
+			render(prompt)
+			assertState("done")
+			render(review + "\n" + prompt)
+			assertState("done") // Same line in earlier output.
+			render(history + review + "\033[3;3H")
+			assertState("run") // Earlier output must not hide an active row.
+			prev := "123"
+			checkAlert := func(want string, count int) {
+				t.Helper()
+				current, all, err := tabSnapshots(ctx, tabClient{session: "$0"})
+				if err != nil || len(current.Panes) != 1 || current.Panes[0].State != want {
+					t.Fatalf("tab: %+v, %v; want %s", current, err, want)
+				}
+				alert, next := desktopUpdate(prev, "123", machine{data: all})
+				if alert.count != count {
+					t.Fatalf("got %d alerts for %s, want %d", alert.count, want, count)
+				}
+				prev = next
+			}
+			checkAlert("run", 0)
+			render(history + "\n\n" + review + "\033[3;3H")
+			assertState("run")
+			render(history + "\033[3;3H")
+			checkAlert("done", 1)
+			checkAlert("done", 0)
+			// A newer Stop can replace the original between list-panes and
+			// capture-pane without changing the cursor or foreground command.
+			before, err := localPaneData(ctx, "", paneFormat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			send("agy", `{"hookEventName":"Stop","terminationReason":"NO_TOOL_CALL"}`)
+			if got := activeSnapshot(ctx, string(before)); len(got.Panes) != 1 || got.Panes[0].State != "unknown" || got.Panes[0].completion != "" {
+				t.Fatalf("announced a replaced Stop: %+v", got)
+			}
+			assertState("done")
+			render(review + "\033[1;3H")
+			assertState("done") // The cursor row itself doesn't count.
+			render(prompt + "  ● Agent(research: Code Reviewer) · Gemini Neon  Finished\033[2;3H")
+			assertState("done")
+			render(prompt + "  ✓ Agent(research: Code Reviewer) · Gemini Neon  Finished · 9m21s\033[2;3H")
+			assertState("done")
+			render(strings.Repeat("\n", 6) + prompt + review + "\033[8;3H")
+			assertState("run")
+			send("agy", `{"hookEventName":"PreToolUse","toolCall":{"name":"ask_question"}}`)
+			assertState("wait")
+			send("agy", `{"hookEventName":"Stop","terminationReason":"ERROR"}`)
+			assertState("error")
+			render(prompt)
 			send("agy", `{"hookEventName":"SessionStart","conversationId":"invalid"}`)
 			assertIdentity("")
 		case "codex":
@@ -553,19 +655,7 @@ func TestTmux(t *testing.T) {
 				{"Working", "  Field 1/1\n" + mcpFooter, "run"},
 				{"Working", "  Server: other\n" + mcpFooter, "run"},
 			} {
-				if _, err = tmux(ctx, "send-keys", "-t", "%0", "-l", strings.ReplaceAll(tc.screen, "\n", `\n`), ";", "send-keys", "-t", "%0", "Enter"); err != nil {
-					t.Fatal(err)
-				}
-				for {
-					title, err := tmux(ctx, "display-message", "-p", "-t", "%0", "#{pane_title}")
-					if err != nil {
-						t.Fatal(err)
-					}
-					if strings.TrimSpace(string(title)) == "rendered" {
-						break
-					}
-					time.Sleep(10 * time.Millisecond)
-				}
+				render(tc.screen)
 				if _, err = tmux(ctx, "select-pane", "-t", "%0", "-T", tc.title+" | 11111111-1111-7111-8111-11111..."); err != nil {
 					t.Fatal(err)
 				}

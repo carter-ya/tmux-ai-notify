@@ -44,6 +44,32 @@ func TestInstallMenu(t *testing.T) {
 	if !slices.Equal(got, agentNames) || !m.confirmed || m.mouse || m.desktop != "" || !strings.Contains(screen, "请先勾选") {
 		t.Fatal(got, m, screen)
 	}
+	for _, text := range []string{"all", "ALL", "aLl", "ls", "language", "ll", "la", pasteStart + "all\r" + pasteEnd} {
+		m = &installMenu{tab: "emoji"}
+		got, _ = run(m, agentNames, nil, " "+text+"\r\n\x1b[B \r")
+		if !m.confirmed || m.language != "" || !slices.Equal(got, []string{"codex", "claude"}) {
+			t.Errorf("input %q: selection %v, confirmed %t, language %q", text, got, m.confirmed, m.language)
+		}
+	}
+	for _, text := range []string{"all", "ll", "la"} {
+		m = &installMenu{tab: "emoji"}
+		got, _ = run(m, nil, agentNames, text+"\r\x03")
+		if m.confirmed || m.language != "" || len(got) != 0 {
+			t.Errorf("settings-only menu accepted %q: %+v", text, m)
+		}
+	}
+	m = &installMenu{tab: "emoji"}
+	got, _ = run(m, agentNames, nil, "L\x1b[Bls\r\x1b[A \r")
+	if !m.confirmed || m.language != "en" || !slices.Equal(got, []string{"codex"}) {
+		t.Errorf("lost intentional language choice: %v %+v", got, m)
+	}
+	for _, keys := range []string{"L\x01", "\x01L"} {
+		m = &installMenu{tab: "emoji"}
+		got, _ = run(m, agentNames, nil, "all\r\x1b[B"+keys+"\r")
+		if !m.confirmed || m.language != "en" || !slices.Equal(got, agentNames) {
+			t.Errorf("language and Ctrl+A after recovery: %v %+v", got, m)
+		}
+	}
 	m = &installMenu{tab: "emoji", offerMouse: true}
 	got, _ = run(m, []string{"codex"}, nil, " jj j\x1b[Cj \r")
 	if !slices.Equal(got, []string{"codex"}) || m.desktop != "title" || !m.mouse || m.tab != "title" || !m.confirmed {
@@ -210,4 +236,60 @@ func TestLegacyMouseWarningFits(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestInstallLanguage(t *testing.T) {
+	if os.Getenv("TN_LANGUAGE_CHILD") == "1" {
+		_, paths := sandboxHome(t, "claude")
+		t.Setenv("TMUX_NOTIFY_LANG", "en")
+		mustSetup(t, "install", "--dry-run")
+		if fileExists(paths["language"]) {
+			t.Fatal("preview saved a preference")
+		}
+		mustSetup(t, "install")
+		if fileExists(paths["language"]) {
+			t.Fatal("cancel saved a preference")
+		}
+		mustSetup(t, "install")
+		if readSavedLanguage() != "zh" {
+			t.Fatal("missing preference")
+		}
+		mustSetup(t, "install", "--upgrade")
+		if readSavedLanguage() != "zh" {
+			t.Fatal("upgrade changed the preference")
+		}
+		t.Setenv("TMUX_NOTIFY_LANG", "")
+		if language() != "zh" {
+			t.Fatal("did not load saved preference")
+		}
+		mustSetup(t, "uninstall")
+		if fileExists(paths["language"]) {
+			t.Fatal("uninstall left a preference behind")
+		}
+		return
+	}
+	_, call := configServer(t)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	call("set-environment", "-g", "TN_LANGUAGE_EXE", exe)
+	call("respawn-pane", "-k", "-t", "%0", `TN_LANGUAGE_CHILD=1 "$TN_LANGUAGE_EXE" -test.run '^TestInstallLanguage$' && echo verified; sleep 15`)
+	await := func(text string) {
+		t.Helper()
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); {
+			if strings.Contains(call("capture-pane", "-p", "-t", "%0"), text) {
+				return
+			}
+			time.Sleep(30 * time.Millisecond)
+		}
+		t.Fatalf("missing %q on screen: %s", text, call("capture-pane", "-p", "-t", "%0"))
+	}
+	for _, keys := range [][]string{{"Space", "L", "Enter"}, {"l", "C-c"}, {"Space", "l", "Enter"}} {
+		await("L 中文")
+		call(append([]string{"send-keys", "-t", "%0"}, keys[:len(keys)-1]...)...)
+		await("L English")
+		call("send-keys", "-t", "%0", keys[len(keys)-1])
+	}
+	await("verified")
 }

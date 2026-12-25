@@ -46,7 +46,7 @@ func (m manifest) checksum() string {
 func (m manifest) validate(paths map[string]string) error {
 	switch m.Version {
 	case 1:
-		if m.Integrity != "" || m.AppVersion != "" || m.Mouse || m.Desktop != "" || m.Sessions != "" {
+		if m.Integrity != "" || m.AppVersion != "" || m.Mouse || m.Desktop != "" || m.Sessions != "" || m.Language != "" {
 			return errorf("installation record version mismatch")
 		}
 	case 2:
@@ -66,6 +66,12 @@ func (m manifest) validate(paths map[string]string) error {
 		return errorf("missing or invalid display mode or agent list")
 	}
 	required := map[string]bool{"binary": true, "snippet": true, "agents": true, "tmux": true}
+	if m.Language != "" {
+		if (m.Language != "en" && m.Language != "zh") || m.Files["language"].Digest != digest([]byte(m.Language+"\n")) {
+			return errorf("invalid language preference")
+		}
+		required["language"] = true
+	}
 	for _, agent := range m.Agents {
 		if !slices.Contains(agentNames, agent) || required[agent] {
 			return errorf("invalid or duplicate agent")
@@ -101,7 +107,7 @@ func (m manifest) validate(paths map[string]string) error {
 		if _, err := hex.DecodeString(rec.Digest); err != nil || len(rec.Digest) != 64 {
 			return errorf("invalid file digest for %s", key)
 		}
-		if key == "binary" || key == "agents" || key == "snippet" {
+		if dedicatedFile(key) {
 			if rec.Existed {
 				return errorf("%s should not contain a user backup", key)
 			}
@@ -177,6 +183,10 @@ func sameHookDestination(hook, path string) bool {
 	return true
 }
 
+func dedicatedFile(key string) bool {
+	return key == "binary" || key == "agents" || key == "snippet" || key == "language"
+}
+
 // Missing metadata is not a clean install when managed files or our hooks
 // survive. Do not reconstruct ownership from the user's current configuration.
 func checkOrphans(paths map[string]string) error {
@@ -189,9 +199,9 @@ func checkOrphans(paths map[string]string) error {
 			}
 		}
 	}
-	for _, key := range []string{"binary", "agents", "snippet", "tmux", "tmuxAlt", "codex", "claude", "agy"} {
+	for _, key := range []string{"binary", "agents", "snippet", "language", "tmux", "tmuxAlt", "codex", "claude", "agy"} {
 		path := paths[key]
-		dedicated := key == "binary" || key == "agents" || key == "snippet"
+		dedicated := dedicatedFile(key)
 		// Inspect linked configuration read-only. A link at a dedicated
 		// destination is itself a conflict, even when its target is absent.
 		stat := os.Stat

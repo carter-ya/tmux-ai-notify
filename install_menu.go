@@ -14,6 +14,7 @@ import (
 // any existing agent's hooks, even when its CLI is no longer on PATH.
 type installMenu struct {
 	tab, desktop, lastTab     string
+	language                  string
 	mouse, preview, confirmed bool
 	offerMouse, legacyMouse   bool
 	sessions                  bool
@@ -129,7 +130,18 @@ func (m *installMenu) renderSize(width, height int, installed []string, rows []i
 	if m != nil && m.preview {
 		action = tr("preview")
 	}
-	lines = append(lines, tr("  tmux-notify   Setup"))
+	title := tr("  tmux-notify   Setup")
+	if m != nil {
+		target := "L 中文"
+		if language() == "zh" {
+			target = "L English"
+		}
+		if uniseg.StringWidth(title)+2+uniseg.StringWidth(target) >= width {
+			title = "  tmux-notify"
+		}
+		title += "  " + target
+	}
+	lines = append(lines, title)
 	if len(installed) > 0 {
 		lines = append(lines, tr("  Keeping  ")+agentList(installed))
 	}

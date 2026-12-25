@@ -21,7 +21,7 @@ On macOS or Linux (arm64 or amd64), install tmux (3.3+ recommended) and at least
 curl -fsSL https://carter-ya.github.io/tmux-notify/install.sh | sh
 ```
 
-1. **Choose your agents.** Move with ↑/↓, select with Space and press Enter to install. Tab indicators are on by default. Select **Notifications** if you also want desktop alerts.
+1. **Choose your agents.** Move with ↑/↓, select with Space and press Enter to install. Press **L** to switch between English and Chinese before confirming. Tab indicators are on by default. Select **Notifications** if you also want desktop alerts.
 2. **Start the selected agents in tmux.** Restart any that were already running. For Codex, open a **new tmux pane**, run `codex`, then use `/hooks` to review and trust the tmux-notify commands.
 3. **Open the panel.** Press your tmux prefix (default **Ctrl+b**), release it, then press uppercase **N**. Select a pane with ↑/↓ and press Enter to jump.
 

@@ -25,6 +25,8 @@ type Pane struct {
 	State      string `json:"state"`
 	completion string // Local identity of this Stop event. Never exported in snapshots.
 	receipt    string // Pane's existing read receipt when this Stop was observed.
+	agyStart   int    // First row to check when an earlier match can hide an active agent.
+	agyRecord  string // Original Stop to recheck before capturing any rows.
 }
 
 type Snapshot struct {
@@ -128,6 +130,18 @@ func parsePane(line string) (Pane, string) {
 			p.Agent, p.State = cmd, "unknown"
 		}
 	}
+	if p.Agent == "agy" && p.State == "done" {
+		// agy uses the title column for the first match and cursor position.
+		var row, cursor, height int
+		if _, err := fmt.Sscanf(title, "%d:%d:%d", &row, &cursor, &height); err == nil && row > 0 {
+			if row > cursor+1 {
+				p.State, p.completion = "run", ""
+			} else if cursor+1 < height {
+				p.agyStart = cursor + 1
+				p.agyRecord = f[3]
+			}
+		}
+	}
 	if p.State == "done" {
 		p.receipt = read
 		if read != "" && read == p.completion {
@@ -171,20 +185,53 @@ func codexMCPActive(signal string) bool {
 	return err == nil && cursor >= 0 && (cursor < footer || cursor == footer && padding)
 }
 
+// agy can stop the main turn while a background agent is still running.
+// C returns only the first matching row (one-based), cursor_y is zero-based.
+const agyAgentRow = "^ *(●|•|⏺) +Agent[(].+[)] +· +.+ +· +([0-9]+[hms])+ *$"
+const agyDone = "#{m:agy:done:#{pane_current_command}:*,#{" + paneOption + "}:}"
+const paneTitleOrAgy = "#{?" + agyDone + ",#{C/r:" + agyAgentRow + "}:#{cursor_y}:#{pane_height}," + paneStatusTitle + "}"
+
+var agyAgentRows = regexp.MustCompile("(?m)" + agyAgentRow)
+var agyStopRecord = regexp.MustCompile(`^agy:done:([a-zA-Z0-9./_-]+)(:[a-zA-Z0-9.+_-]*)?$`)
+
+// Only an ambiguous first match needs a second query. Recheck the foreground
+// record and cursor in tmux. Never read scrollback or use a paste buffer.
+func checkAgyRows(ctx context.Context, p *Pane) {
+	// Never interpolate arbitrary pane option text into a tmux format.
+	record := agyStopRecord.FindStringSubmatch(p.agyRecord)
+	p.agyRecord = ""
+	if record == nil {
+		p.State, p.completion, p.receipt = "unknown", "", ""
+		return
+	}
+	guard := fmt.Sprintf("#{==:#{pane_dead}/#{cursor_y}/#{pane_current_command}/#{%s},0/%d/%s/%s}", paneOption, p.agyStart-1, record[1], record[0])
+	capture := fmt.Sprintf("capture-pane -p -t %s -S %d", p.ID, p.agyStart)
+	rows, err := tmux(ctx, "if-shell", "-F", "-t", p.ID, guard, capture)
+	if err != nil || len(rows) == 0 {
+		// The pane may have changed between queries. Don't announce a Stop.
+		p.State = "unknown"
+	} else if agyAgentRows.Match(rows) {
+		p.State = "run"
+	} else {
+		return
+	}
+	p.completion, p.receipt = "", ""
+}
+
 // Codex uses thread records instead of pane hooks, so its otherwise unused
 // hook column can carry prompt metadata without changing the receipt field.
 const paneSignal = "#{?#{==:#{b:pane_current_command},codex}," +
 	"#{?" + codexPlanPrompt + ",plan," + codexMCPPrompt + "},#{" + paneOption + "}}"
 
 const paneFormat = "#{pane_id}\t#{pane_dead}\t#{pane_current_command}\t" + paneSignal + "\t#{window_index}.#{pane_index}\t#{session_name}\t" +
-	paneStatusTitle + "\t#{@tn_read}\t#{start_time}"
+	paneTitleOrAgy + "\t#{@tn_read}\t#{start_time}"
 
 func localSession(ctx context.Context, session string) (Snapshot, error) {
 	raw, err := localPaneData(ctx, session, paneFormat)
 	if err != nil {
 		return Snapshot{}, err
 	}
-	return activeSnapshot(string(raw)), nil
+	return activeSnapshot(ctx, string(raw)), nil
 }
 
 func localPaneData(ctx context.Context, session, format string) ([]byte, error) {
@@ -210,12 +257,17 @@ func localPaneData(ctx context.Context, session, format string) ([]byte, error) 
 	return raw, nil
 }
 
-func activeSnapshot(raw string) Snapshot {
+func activeSnapshot(ctx context.Context, raw string) Snapshot {
 	panes := parsePanes(raw)
 	if home, err := os.UserHomeDir(); err == nil {
 		if b, err := os.ReadFile(filepath.Join(shareDir(home), "agents")); err == nil {
 			active := strings.Split(strings.TrimSpace(string(b)), ",")
 			panes = slices.DeleteFunc(panes, func(p Pane) bool { return !slices.Contains(active, p.Agent) })
+		}
+	}
+	for i := range panes {
+		if panes[i].agyStart > 0 {
+			checkAgyRows(ctx, &panes[i])
 		}
 	}
 	return Snapshot{Panes: panes}

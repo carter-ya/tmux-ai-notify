@@ -24,7 +24,25 @@ To upgrade from a newer archive, run `./install.sh --upgrade` in its directory. 
 
 ## Language
 
-The installer and CLI check `TMUX_NOTIFY_LANG`, `LC_ALL`, `LC_MESSAGES` and `LANG` in order. Chinese locales such as `zh_CN.UTF-8` use Simplified Chinese. All other locales, including C and POSIX, use English. Set `TMUX_NOTIFY_LANG=auto` to follow the terminal again.
+Press **L** in the setup menu to switch between English and Chinese, then **Enter** to confirm. Only a successful save after switching writes `~/.local/share/tmux-notify/language`. Canceling and `--dry-run` leave the preference unchanged. Future commands, popups, alerts, upgrades and uninstalls use this choice. Uninstalling removes the preference.
+
+To select all agents immediately after switching languages, press **Ctrl+A**. The menu treats consecutive `AL`, `LA` or `LL` keys in either case as possible pasted text. It undoes the last shortcut and ignores Enter until you press **↑** or **↓** to continue.
+
+`TMUX_NOTIFY_LANG=en` or `zh` overrides a saved choice. Set `TMUX_NOTIFY_LANG=auto` to temporarily bypass it. Without a saved choice, detection is automatic.
+
+- **macOS** uses the first entry in the system’s `AppleLanguages` list, then falls back to the session locale.
+- **Linux** uses the session locale first. An SSH session may inherit the client’s locale. If the session has no language setting, the installer and CLI use the first file below with a valid setting. This works without a running systemd instance.
+
+| File in priority order | Common use |
+| --- | --- |
+| `/etc/sysconfig/language` | openSUSE and SUSE shell settings, including `RC_LANG`, `RC_LC_ALL` and `RC_LC_MESSAGES` |
+| `/etc/locale.conf` | Debian 13, Ubuntu 24.04, Fedora, RHEL, Arch Linux and others |
+| `/etc/default/locale` | Debian 12, Ubuntu 22.04 and others |
+| `/etc/sysconfig/i18n` | Older Red Hat distributions |
+| `/etc/env.d/02locale` | Gentoo |
+| `/etc/environment` | General environment settings as a last resort |
+
+Within the session or each file, the first nonempty value wins in this order — `LANGUAGE` (first nonempty colon-separated entry), `LC_ALL`, `LC_MESSAGES`, then `LANG`. Only literal assignments are read. Commands in these files never run. Chinese locales such as `zh_CN.UTF-8` use Simplified Chinese. Other locales, including C and POSIX, and missing locales use English.
 
 ```sh
 TMUX_NOTIFY_LANG=en ~/.local/bin/tmux-notify list
@@ -57,6 +75,10 @@ sleep 3 && printf '\033]9;tmux-notify test\007'
 Each connected client can send alerts. To receive just one copy, turn off notifications in the installer and run `~/.local/bin/tmux-notify watch -notify` in one tab outside tmux.
 
 ### Marking results as read
+
+When the main agy turn ends, tmux-notify keeps showing RUN while a bulleted `Agent(...)` row with an elapsed time is visible below the input cursor. Once the row disappears, the latest hook event and read receipt determine the state. A narrow pane that clips or wraps the row can cause an early DONE.
+
+If tmux finds the first matching row at or above the cursor, tmux-notify checks the visible rows below the cursor in local memory. It skips scrollback and keeps screen text out of paste buffers, logs and SSH snapshots.
 
 Press `r` on a DONE row in the panel. On tmux 3.6 or newer, a finished pane normally clears on the next refresh after 10 seconds of continuous keyboard focus. This requires terminal focus reporting. To change the delay, add `set -g @tmux_notify_done_timeout 10` before the tmux-notify block in your tmux configuration and reload it. Use `0` for manual confirmation only.
 

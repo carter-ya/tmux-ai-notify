@@ -44,7 +44,7 @@ const usage = `tmux-notify — monitor foreground AI agents in tmux
   tmux-notify demo                                Preview a sample report
 
 Hosts are SSH aliases. Local panes are always included. Put options before hosts.
-Set TMUX_NOTIFY_LANG=en or zh to override the terminal language.`
+Press L during setup to switch languages and confirm to save. Override with TMUX_NOTIFY_LANG=en, zh or auto.`
 
 // The popup targets switch-client -c, not a direct write to the tty. Accept
 // any terminal attached to this server, including a Linux virtual console.

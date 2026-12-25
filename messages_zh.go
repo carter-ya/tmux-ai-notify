@@ -189,13 +189,15 @@ var chinese = map[string]string{
 	"Enables global mouse mode":                         "会启用全局鼠标",
 	", ":                                                "、",
 
-	"program":                    "主程序",
-	"status bar configuration":   "状态栏配置",
-	"agent list":                 "接入列表",
-	"tmux configuration":         "tmux 配置",
-	"Codex title settings":       "Codex 标题设置",
-	"install record and backups": "安装记录和配置备份",
-	"Preview":                    "变更预览",
+	"program":                     "主程序",
+	"status bar configuration":    "状态栏配置",
+	"agent list":                  "接入列表",
+	"language preference":         "语言偏好",
+	"invalid language preference": "语言偏好无效",
+	"tmux configuration":          "tmux 配置",
+	"Codex title settings":        "Codex 标题设置",
+	"install record and backups":  "安装记录和配置备份",
+	"Preview":                     "变更预览",
 	"These changes are a preview. No files will be modified.": "以下是预计的文件变更，本次预览不会修改文件。",
 	"Update":                   "修改",
 	"Create":                   "创建",
@@ -366,4 +368,4 @@ const usageZH = `tmux-notify — 在 tmux 中监控前台 AI 工具
   tmux-notify demo                                预览示例报告
 
 主机名使用 SSH 别名。始终包含本机窗格，请把选项放在主机名前面。
-默认跟随终端语言，可设置 TMUX_NOTIFY_LANG=zh 或 en 指定语言。`
+安装时按 L 切换并在确认后保存语言。可用 TMUX_NOTIFY_LANG=zh、en 或 auto 临时指定中文、英文或自动检测。`

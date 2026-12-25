@@ -391,7 +391,7 @@ func tabSnapshots(ctx context.Context, c tabClient) (Snapshot, Snapshot, error) 
 	}
 	// parsePanes keeps the first occurrence of each pane ID. Parse once,
 	// with the current session first, so linked panes count only once.
-	all := activeSnapshot(here.String() + other.String())
+	all := activeSnapshot(ctx, here.String()+other.String())
 	observeDone(ctx, c, all, time.Now())
 	var current Snapshot
 	for _, p := range all.Panes {
