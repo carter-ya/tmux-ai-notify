@@ -6,7 +6,7 @@
 - [状态栏与快捷面板](#状态栏与快捷面板) · [鼠标操作](#鼠标操作) · [完成提醒与已读](#完成提醒与已读)
 - [系统通知](#iterm2-和-warp-系统通知) · [标签页状态](#标签页状态)
 - [排查 Codex](#排查-codex) · [自定义启动器](#注册自定义-codex-启动器) · [检查各工具的 hooks](#检查-hooks)
-- [SSH 汇总](#本机汇总多台机器) · [数据与隐私](#数据与隐私)
+- [重启后恢复对话](#重启后恢复对话) · [SSH 汇总](#本机汇总多台机器) · [数据与隐私](#数据与隐私)
 
 ## 安装与卸载
 
@@ -65,6 +65,7 @@ sh tmux-notify-install.sh --agents codex --dry-run
   [ ]   通知中显示任务标题              可能会显示在锁屏上
   [x] 标签页状态 · 彩色圆点和数量       ←/→ 切换样式
   [ ] 点击状态栏打开面板                会启用全局鼠标
+  [ ] 会话恢复                          已加载 tmux-resurrect
 
   示例  🟠 等待你确认或输入
       订单服务  🖥 dev01 › api:1.0
@@ -74,7 +75,8 @@ sh tmux-notify-install.sh --agents codex --dry-run
 
 1. **选择工具**。用 ↑/↓ 移动，空格勾选。首次至少选一个工具。按 A 只全选或清空工具。
 2. **选择提醒方式**。窗口空间足够时，菜单会预览当前选项的效果。选中标签页状态后，用 ←/→ 切换样式。上图演示了勾选系统通知后的界面。首次默认只开启标签页状态。选中任务标题会同时开启系统通知，关闭系统通知会一并隐藏标题。点击状态栏选项仅在需要设置鼠标时出现。
-3. **按 Enter 安装**。按 Esc 或 Ctrl+C 取消，不写入文件。安装后在 tmux 中重启选中的工具。使用 Codex 时，**新开一个 tmux 窗格，直接输入 `codex`**，再用 `/hooks` 核对并信任 tmux-notify 的命令。
+3. **选择是否恢复对话**。勾选「[会话恢复](#重启后恢复对话)」可在 tmux-resurrect 重建布局时自动接回 AI 对话。安装器会检测插件，缺少插件时可先保存设置。
+4. **按 Enter 安装**。按 Esc 或 Ctrl+C 取消，不写入文件。安装后在 tmux 中重启选中的工具。使用 Codex 时，**新开一个 tmux 窗格，直接输入 `codex`**，再用 `/hooks` 核对并信任 tmux-notify 的命令。
 
 ### 修改设置或追加工具
 
@@ -96,12 +98,14 @@ sh tmux-notify-install.sh --agents codex --dry-run
 ./install.sh --agents codex --desktop on
 ./install.sh --agents codex --tab dot
 ./install.sh --agents codex --mouse on
+./install.sh --agents codex --sessions on
 ./install.sh --agents codex,claude --tab color --dry-run
 ./install.sh --agents all --tab off
 ```
 
 - 未找到的命令会跳过。没有可接入的 Agent 时不安装、不创建配置。只在显式选择的 Agent 配置中合并 hooks，保留其他处理器。
 - `--desktop on` 开启系统通知，`--desktop title` 同时显示任务标题，`--desktop off` 关闭通知。
+- `--sessions on` 启用会话恢复，`--sessions off` 关闭。升级时省略此选项会沿用之前的选择。
 - 脚本也能追加接入，例如 `~/.local/bin/tmux-notify install --agents agy`。只有显式指定 `--tab` 才会变更原来的 Tab 模式。
 - 重新启动选中的 CLI。**Codex 要求在 `/hooks` 中审核并信任新增命令**。安装程序不会代为授信。已有 tmux 服务会尝试立即加载当前实例，新服务从配置文件自动加载。
 - `--dry-run` 按用途列出预计创建、修改或删除的文件。安装记录和原文件备份保存在 `~/.local/share/tmux-notify/install.json`，权限为 0600，可能含原配置中的敏感值，请勿分享。卸载前请保留该文件。
@@ -391,6 +395,49 @@ Claude 和 agy 的 hooks 会核对 TMUX_PANE 与前台命令，识别原生命�
 
 agy 的 `Stop` 事件中，错误和超出调用或 Token 上限映射到 ERROR，`USER_CANCELED` 映射到 IDLE。如果取消时未收到相应事件，状态可能停留在 RUN 或 WAIT。
 
+## 重启后恢复对话
+
+[tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect) 保存并重建布局，tmux-notify 在对应窗格中用原 ID 打开对话，等待你继续输入。不会重放提示词、历史命令或中断的任务。默认关闭此集成。
+
+### 启用和验证
+
+**已加载 tmux-resurrect 时**，运行 `~/.local/bin/tmux-notify install`，勾选「会话恢复」并按 Enter 保存即可。也可运行 `~/.local/bin/tmux-notify install --sessions on`。从旧版升级时，在新源码或安装包目录运行 `./install.sh --upgrade --sessions on`，再重启正在使用的 Agent，让标题和钩子生效。
+
+安装器检测当前 tmux 服务和常用插件目录，区分已加载、仅找到插件文件以及未检测到插件。安装器不下载插件，也不修改 tmux-continuum 的设置。未加载插件时，选项会保留，快捷键需等插件加载后才能使用。
+
+启动时自动恢复要求 tmux-notify 先于 TPM 或 tmux-continuum 加载。启用会话恢复后，如果未改动的托管块紧跟在独立的插件加载命令之后，安装器会把它移到该命令之前。如果中间还有其他配置、使用条件加载或改过托管块，安装器会保留原顺序并提示检查。
+
+**还没安装插件时**，使用 [TPM](https://github.com/tmux-plugins/tpm) 的用户可在 tmux 配置的 `# >>> tmux-notify >>>` 托管块**之前**加入以下设置。只需手动快捷键时，保留第一行即可。
+
+```tmux
+set -g @plugin 'tmux-plugins/tmux-resurrect'
+set -g @plugin 'tmux-plugins/tmux-continuum'
+set -g @continuum-save-interval '5'
+set -g @continuum-restore 'on'
+```
+
+把已有的 `run '~/.tmux/plugins/tpm/tpm'` 放在托管块之后的配置末尾，只保留一次。重新加载配置，按前缀键再按 **I** 安装插件。请勿同时启用其他 AI 恢复插件，也不要在 `@resurrect-processes` 中添加这些 Agent 或使用 `:all:`。
+
+1. 运行 `tmux show-options -gqv @tn_sessions`。输出 `1` 表示已注册。若为 `conflict`，请检查 `@resurrect-hook-post-save-all`、`@resurrect-hook-pre-restore-all` 和 `@resurrect-hook-post-restore-all`。工具会保留其他插件的钩子。要禁用，在安装菜单取消勾选或运行 `~/.local/bin/tmux-notify install --sessions off`。尚未通过安装器明确设置开关时，仍沿用已有的 `@tmux_notify_sessions` 设置。
+2. 打开对话，按前缀键再按 **Ctrl+s** 保存。若自定义了 tmux-resurrect 的保存或恢复键，请使用安装结果显示的按键。用 `~/.local/bin/tmux-notify sessions list` 核对时间、窗格、启动器和目录。关机前可再保存一次。
+3. 重启后，用相同的 tmux 套接字路径启动服务，按前缀键再按 **Ctrl+r**。上例中的 [tmux-continuum](https://github.com/tmux-plugins/tmux-continuum) 会每 5 分钟保存，并在 tmux 服务启动时尝试自动恢复。定时保存要求开启状态栏并将 `status-interval` 设为正数，存在多个服务时可能跳过自动操作。
+
+### 手动恢复和限制
+
+已有其他布局恢复方式时，也可单独使用以下命令。手动保存只记录对话映射。重建相同布局后，先用 `--dry-run` 预览。手动恢复会在新窗格启动 Agent，并把它换到目标位置。原 Bash 或 Zsh 终端连同未提交的输入保留在同一会话下的独立窗口中，命令会显示窗口编号。
+
+```sh
+~/.local/bin/tmux-notify sessions save
+~/.local/bin/tmux-notify sessions list
+~/.local/bin/tmux-notify sessions restore --dry-run
+~/.local/bin/tmux-notify sessions restore
+```
+
+- 插件触发的恢复仅在重建布局时新建的普通 Bash 或 Zsh 窗格中启动 Agent，不向现有终端发送按键，且要求保存时的布局文件仍与 tmux-resurrect 的 `last` 一致。手动和自动记录分开保存，列表和手动恢复读取最新一份。没有可识别对话时保留原记录。
+- 会话名、窗口和窗格编号、工作目录必须匹配。复制模式、同步输入、已识别为打开的对话会跳过。恢复依赖本机仍有原对话数据、有效登录和可执行的 CLI。
+- Codex 用窗格标题中的线程 ID，缩写须在钩子缓存和已配置的索引中唯一。多个对话可共用项目目录。[自定义启动器](#注册自定义-codex-启动器) 需在 PATH 中，且能从会话索引唯一确定启动器及 `CODEX_HOME`。索引损坏或超出 8 MiB 上限时，跳过无法验证的 Codex 会话，其他工具仍可保存。Claude Code 和 agy 需要收到带有效 ID 的前台主会话事件，进程更换后需等待新事件。恢复时使用安装记录中的 Codex 和 Claude 配置目录。
+- 本机记录在 `~/.local/share/tmux-notify/sessions/`，权限为 `0600`，含路径、窗格位置、完整 ID 和启动器信息，不含提示词、输出或原始命令行。卸载后仍保留，可按需删除。本机进程参数和 tmux 窗格的启动命令可能包含会话 ID。tmux-resurrect 自己保存的布局可能含命令参数，请妥善保管。
+
 ## 本机汇总多台机器
 
 每台远端都要安装与其系统和架构匹配的 tmux-notify，并确保非交互 SSH 能找到 tmux。先按平常方式确认 SSH 主机身份和登录方式。下面用 dev-box、build-box 代表你自己在 SSH 配置中的主机别名。
@@ -435,7 +482,7 @@ STATE      HOST       AGENT    PANE  SESSION:WIN.PANE  窗口名 · 标题 / 项
 
 ## 数据与隐私
 
-工具只从 hook 输入中解析状态匹配需要的字段。Codex 原生 hook 在用户缓存目录的 `tmux-notify/codex/` 中以完整线程 ID 为文件名记录状态，SessionEnd 尝试清除。Claude 和 agy 使用窗格选项 `@tmux_notify`。SSH 快照包含会话名、窗口与窗格编号、Agent 名和状态，不包含标题、线程 ID、提示词、命令参数或输出。会话名本身可能含项目名。
+工具从 hook 输入中读取状态和对话识别所需的字段。Codex 原生 hook 在用户缓存目录的 `tmux-notify/codex/` 中以完整线程 ID 为文件名记录状态，SessionEnd 尝试清除。Claude 和 agy 使用窗格选项 `@tmux_notify` 记录状态，使用 `@tn_session` 暂存对话 ID 和前台进程标识。恢复布局期间，`@tn_before_restore` 暂存原窗格编号和已识别的 Codex 标题及进程标识，恢复后钩子读取并清除这条记录。SSH 快照包含会话名、窗口与窗格编号、Agent 名和状态，不包含标题、线程 ID、提示词、命令参数或输出。会话名本身可能含项目名。
 
 tmux 仅在前台运行 Codex 的窗格内检查可见内容。弹窗识别只返回匹配结果、行号和光标位置，不传出或保存屏幕文本。
 

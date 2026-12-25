@@ -370,6 +370,18 @@ func TestTmux(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		assertIdentity := func(want string) {
+			t.Helper()
+			panes, err := sessionPanes(ctx)
+			if err != nil || len(panes) != 1 || panes[0].identity != want {
+				t.Fatalf("identity: %+v %v, want %q", panes, err, want)
+			}
+			snap, err := local(ctx)
+			raw, marshalErr := json.Marshal(snap)
+			if err != nil || marshalErr != nil || bytes.Contains(raw, []byte(sessionA)) {
+				t.Fatal(string(raw), err, marshalErr)
+			}
+		}
 		if agent != "codex" {
 			// A restored pane option can name a versioned foreground command.
 			if _, err = tmux(ctx, "set-option", "-p", "-t", "%0", paneOption, agent+":done:"+name+":1000000000"); err != nil {
@@ -379,17 +391,30 @@ func TestTmux(t *testing.T) {
 		}
 		switch agent {
 		case "claude":
+			send("claude", `{"hook_event_name":"SessionStart","session_id":"`+sessionA+`"}`)
+			send("claude", `{"hook_event_name":"Stop","agent_id":"child","session_id":"`+sessionB+`"}`)
 			send("claude", `{"hook_event_name":"PermissionRequest"}`)
 			assertState("wait")
-			send("agy", `{"hookEventName":"Stop"}`)
+			send("agy", `{"hookEventName":"Stop","conversationId":"`+sessionB+`"}`)
+			assertIdentity("claude:" + sessionA)
+			// The server may not have the interactive shell's CLI symlink.
+			original := os.Getenv("PATH")
+			t.Setenv("PATH", strings.TrimPrefix(original, s+":"))
+			panes, err := sessionPanes(ctx)
+			if err != nil || len(panes) != 1 || panes[0].Agent != "claude" || panes[0].identity != "claude:"+sessionA {
+				t.Fatalf("lost verified Claude identity without CLI on PATH: %+v %v", panes, err)
+			}
+			t.Setenv("PATH", original)
 			assertState("wait")
 			send("claude", `{"hook_event_name":"Stop"}`)
 			assertState("done")
 			send("claude", `{"hook_event_name":"SessionEnd"}`)
+			assertIdentity("")
 			if got, err := tmux(ctx, "show-options", "-pqv", "-t", "%0", paneOption); err != nil || len(got) != 0 {
 				t.Fatalf("SessionEnd retained %q %v", got, err)
 			}
 		case "agy":
+			send("agy", `{"hookEventName":"SessionStart","conversationId":"`+sessionA+`"}`)
 			send("agy", `{"hookEventName":"PreInvocation"}`)
 			assertState("run")
 			send("agy", `{"hookEventName":"PreToolUse","toolCall":{"name":"run_command"}}`)
@@ -398,6 +423,7 @@ func TestTmux(t *testing.T) {
 			assertState("wait")
 			send("agy", `{"hookEventName":"PostToolUse","toolCall":{"name":"read_file"}}`)
 			send("agy", `{"hookEventName":"PostToolUse","conversationId":"sub","rootConversationId":"main","toolCall":{"name":"ask_question"}}`)
+			assertIdentity("agy:" + sessionA)
 			assertState("wait")
 			send("agy", `{"hookEventName":"PostToolUse","toolCall":{"name":"ask_question"},"result":"answer"}`)
 			assertState("run")
@@ -427,6 +453,8 @@ func TestTmux(t *testing.T) {
 				send("agy", `{"hookEventName":"Stop","terminationReason":"`+reason+`"}`)
 				assertState(want)
 			}
+			send("agy", `{"hookEventName":"SessionStart","conversationId":"invalid"}`)
+			assertIdentity("")
 		case "codex":
 			// Rebuilding tmux loses @tn_read but leaves the old Stop on disk.
 			// A resumed TUI can show Ready before sending any new hooks.

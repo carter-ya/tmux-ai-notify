@@ -113,6 +113,16 @@ func removeMouseBinding(ctx context.Context, saved, previous string) {
 	}
 }
 
+// tmux-continuum may prepend its periodic save command after our snippet
+// loads. Ignore exactly that command when locating our own status prefix.
+func splitContinuum(right string) (string, string) {
+	const suffix = "/scripts/continuum_save.sh)"
+	if before, after, ok := strings.Cut(right, suffix); ok && strings.HasPrefix(before, "#(") && !strings.Contains(before, ")") {
+		return before + suffix, after
+	}
+	return "", right
+}
+
 // Undo only the live options installed by our snippet. Re-sourcing a user's
 // entire tmux configuration can restart unrelated plugins.
 func unload(ctx context.Context) {
@@ -121,7 +131,7 @@ func unload(ctx context.Context) {
 		return strings.TrimSuffix(string(b), "\n")
 	}
 	const status = `#(TMUX_NOTIFY_SOCKET=#{q:socket_path} "$HOME/.local/bin"/tmux-notify status #{client_pid})`
-	right := get("show-options", "-gv", "status-right")
+	continuum, right := splitContinuum(get("show-options", "-gv", "status-right"))
 	for _, prefix := range []string{status + "  ", "#[range=control|6]" + status + "#[range=right]  ", "#[range=user|tn-ai]" + status + "#[range=right]  "} {
 		if !strings.HasPrefix(right, prefix) {
 			continue
@@ -130,7 +140,7 @@ func unload(ctx context.Context) {
 		if strings.HasSuffix(right, ";") {
 			right = strings.TrimSuffix(right, ";") + `\;`
 		}
-		_, _ = tmux(ctx, "set-option", "-g", "status-right", right)
+		_, _ = tmux(ctx, "set-option", "-g", "status-right", continuum+right)
 		break
 	}
 	unloadMouse(ctx)
@@ -161,6 +171,14 @@ func unload(ctx context.Context) {
 	_, _ = tmux(ctx, "set-option", "-gu", "@tn_tab")
 	_, _ = tmux(ctx, "set-option", "-gu", "@tn_notify")
 	_, _ = tmux(ctx, "set-option", "-gu", "@tn_auto_read")
+	if get("show-options", "-gqv", "@tn_sessions") == "1" {
+		for _, hook := range sessionHooks {
+			if get("show-options", "-gqv", hook.key) == sessionHookCommand(hook.op) {
+				_, _ = tmux(ctx, "set-option", "-gu", hook.key)
+			}
+		}
+	}
+	_, _ = tmux(ctx, "set-option", "-gu", "@tn_sessions", ";", "set-option", "-gu", "@tn_before_restore")
 	for _, name := range focusHookNames {
 		key, saved := name+"[73462]", "@tn_hook_"+name
 		if value := get("show-options", "-gqv", saved); value != "" && value == get("show-options", "-gqv", key) {
@@ -183,6 +201,10 @@ func unload(ctx context.Context) {
 		}
 	}
 	for _, id := range strings.Fields(get("list-panes", "-a", "-F", "#{pane_id}")) {
-		_, _ = tmux(ctx, "set-option", "-pu", "-t", id, paneOption, ";", "set-option", "-pu", "-t", id, "@tn_read", ";", "set-option", "-pu", "-t", id, "@tn_stay")
+		args := []string{"set-option", "-pu", "-t", id, paneOption}
+		for _, key := range []string{"@tn_read", "@tn_stay", "@tn_session", "@tn_resume_until"} {
+			args = append(args, ";", "set-option", "-pu", "-t", id, key)
+		}
+		_, _ = tmux(ctx, args...)
 	}
 }

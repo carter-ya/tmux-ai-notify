@@ -93,6 +93,49 @@ Registration leaves your environment and model settings alone. Launchers pointin
 
 Use `tmux-notify codex remove qwen-codex` to unregister a launcher before changing its home. Add `--dry-run` to preview removal. The last removal cleans up managed hooks in an additional home. Upgrades and uninstallation include registered launchers.
 
+## Resume after a restart
+
+[tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect) rebuilds the layout. tmux-notify opens each conversation by ID in its original pane and waits for input. It never replays prompts, commands or interrupted tasks. Integration is off by default.
+
+### Setup and verification
+
+**With tmux-resurrect already loaded**, run `~/.local/bin/tmux-notify install`, select **Session restore** and press Enter. You can also run `~/.local/bin/tmux-notify install --sessions on`. To enable it while upgrading, run `./install.sh --upgrade --sessions on` from the new source tree or archive and restart running agents. Future upgrades keep your choice.
+
+The installer checks the current tmux server and common plugin directories. It distinguishes loaded plugins from files on disk, saves your preference even if a plugin is missing, and leaves plugin installation and tmux-continuum settings to you.
+
+For startup restore, load tmux-notify before TPM or tmux-continuum. When you enable integration, the installer moves an unmodified managed block directly following a standalone plugin loader to just before it. If other commands intervene, the loader is conditional or the block was customized, the installer preserves the order and prompts you to check it.
+
+**If you still need the plugins**, add the following settings **before** the managed `# >>> tmux-notify >>>` block when using [TPM](https://github.com/tmux-plugins/tpm). Keep only the first line for keyboard shortcuts alone.
+
+```tmux
+set -g @plugin 'tmux-plugins/tmux-resurrect'
+set -g @plugin 'tmux-plugins/tmux-continuum'
+set -g @continuum-save-interval '5'
+set -g @continuum-restore 'on'
+```
+
+Keep a single `run '~/.tmux/plugins/tpm/tpm'` at the end of the config, after the managed block. Reload the config and press the prefix followed by **I** to install plugins. Avoid other AI restore plugins and keep these agents and `:all:` out of `@resurrect-processes`.
+
+1. Check `tmux show-options -gqv @tn_sessions`. A value of `1` means the hooks are registered. For `conflict`, check `@resurrect-hook-post-save-all`, `@resurrect-hook-pre-restore-all` and `@resurrect-hook-post-restore-all`. Existing hooks are preserved. To disable integration, uncheck **Session restore** or run `~/.local/bin/tmux-notify install --sessions off`. Existing `@tmux_notify_sessions` settings apply until you explicitly change the installer setting.
+2. Start the agents, press the prefix followed by **Ctrl+s**, then check the timestamp, pane locations, launchers and directories with `~/.local/bin/tmux-notify sessions list`. If you customized the plugin shortcuts, use the keys shown by the installer. Save again before shutting down.
+3. After rebooting, start tmux on the same socket path and press the prefix followed by **Ctrl+r**. The optional [tmux-continuum](https://github.com/tmux-plugins/tmux-continuum) settings above save every five minutes and attempt restore at server startup. Periodic saves require an active status bar with a positive `status-interval`. Multiple servers can prevent automatic operation.
+
+### Manual recovery and limits
+
+If you manage layouts separately, use the commands below. Manual saves only record conversation mappings. Recreate the layout and preview the restore with `--dry-run`. Manual restore starts the agent in a new pane and swaps it into the target position. The original Bash or Zsh shell and any unfinished input stay in a separate window in the same session. The command prints that window’s index.
+
+```sh
+~/.local/bin/tmux-notify sessions save
+~/.local/bin/tmux-notify sessions list
+~/.local/bin/tmux-notify sessions restore --dry-run
+~/.local/bin/tmux-notify sessions restore
+```
+
+- Plugin restore starts agents only in newly created ordinary Bash or Zsh panes with the matching layout referenced by tmux-resurrect’s `last`. It never sends keystrokes to an existing terminal. Manual and plugin saves are separate. Listing and manual restore use the newest snapshot. Empty saves keep the previous snapshot.
+- The session name, window and pane indices, and working directory must match. Copy mode, synchronized panes and conversations already identified as running are skipped. Local histories, credentials and CLI executables must still be available.
+- Codex uses the thread ID in the pane title. Abbreviations must be unique across the hook cache and configured indexes. Multiple conversations can share a project directory. [Custom launchers](#custom-codex-launchers) must be on PATH and uniquely identifiable with their `CODEX_HOME` from the session index. An unreadable or oversized Codex index (over 8 MiB) can prevent saving Codex mappings. Other agents are still saved. Claude Code and agy bind the ID in `@tn_session` to the current foreground job. Each new process needs a fresh hook. Restore uses the registered Codex and Claude configuration directories.
+- Private files under `~/.local/share/tmux-notify/sessions/` (mode `0600`) contain local paths, pane locations, full IDs and launcher metadata. Prompts, output and original command lines are excluded. Files remain after uninstall and can be deleted manually. The pre-restore hook temporarily stores pane IDs, recognized Codex titles and process identities in `@tn_before_restore`. The post-restore hook reads and clears it. Process arguments and tmux pane launch commands can expose IDs locally. Keep tmux-resurrect’s own backups private as they may contain command arguments.
+
 ## Monitor multiple hosts
 
 Install tmux-notify on each host and check that non-interactive SSH works with verified host keys. Replace the aliases below with your own. Local panes are always included.

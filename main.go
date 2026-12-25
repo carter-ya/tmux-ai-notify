@@ -25,13 +25,15 @@ var appVersion = strings.TrimSpace(versionFile)
 const usage = `tmux-notify — monitor foreground AI agents in tmux
 
   tmux-notify install                             Choose tools and features interactively
-  tmux-notify install --agents codex,claude,agy [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off]
-  tmux-notify install --upgrade [--desktop on|title|off] [--dry-run]  Update existing integrations only
+  tmux-notify install --agents codex,claude,agy [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off] [--sessions on|off]
+  tmux-notify install --upgrade [--desktop on|title|off] [--sessions on|off] [--dry-run]  Update existing integrations only
   tmux-notify --version                         Show the program version
   tmux-notify uninstall
   tmux-notify codex add NAME [--home DIR] [--dry-run]  Register a Codex launcher
   tmux-notify codex remove NAME [--dry-run]       Unregister a launcher
   tmux-notify codex list                          List launchers and Codex homes
+  tmux-notify sessions save | list                Save or list local AI conversations
+  tmux-notify sessions restore [--dry-run]        Resume conversations in matching tmux panes
   tmux-notify doctor                              Check Codex aliases, hooks and pane titles
   tmux-notify list [ssh-host ...]                 Show a local or multi-host report
   tmux-notify watch [-notify | -notify-title] [-title] [-tab dot|color|emoji] [-interval 3s] [ssh-host ...]
@@ -79,6 +81,8 @@ func run(ctx context.Context, args []string) error {
 		return setup(ctx, args)
 	case "codex":
 		return codexCommand(ctx, args[1:])
+	case "sessions":
+		return sessionsCommand(ctx, args[1:], os.Stdout)
 	case "doctor":
 		if len(args) != 1 {
 			return errorf("unexpected arguments %q", args[1:])

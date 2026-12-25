@@ -97,6 +97,7 @@ type manifest struct {
 	Tab        string
 	Mouse      bool   `json:",omitempty"`
 	Desktop    string `json:",omitempty"`
+	Sessions   string `json:",omitempty"`
 	Agents     []string
 	Files      map[string]ownedFile
 	Launchers  map[string]string `json:",omitempty"`
@@ -328,6 +329,9 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 			if m.Mouse {
 				config = strings.Replace(config, "manage_mouse=keep", "manage_mouse=on", 1)
 			}
+			if m.Sessions != "" {
+				config = strings.Replace(config, "sessions=inherit", "sessions="+m.Sessions, 1)
+			}
 			c.next = []byte(config)
 		} else {
 			c.next = []byte(strings.Join(m.Agents, ",") + "\n")
@@ -340,6 +344,13 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 		record.Existed = false
 	case "tmux":
 		c.next, err = editTmux(c.old, remove)
+		if err == nil && !remove && m.Sessions == "on" {
+			var checkOrder bool
+			c.next, checkOrder = beforeSessionPlugins(c.next)
+			if checkOrder {
+				fmt.Fprintln(os.Stderr, fmt.Sprintf(tr("For automatic restore, load the tmux-notify block before TPM or tmux-continuum. Check the order in %s."), clean(path)))
+			}
+		}
 	case "zshrc", "bashrc", "bash_profile", "bash_login", "profile":
 		block := codexBlock(kind)
 		switch {
@@ -397,7 +408,7 @@ func (m *manifest) plan(kind, path, exe string, remove bool) (change, error) {
 	return c, nil
 }
 
-func loadInstallation(home string, paths map[string]string, remove bool) (manifest, change, error) {
+func readInstallation(home string) (manifest, change, error) {
 	state, err := readChange(filepath.Join(shareDir(home), "install.json"))
 	if err != nil {
 		return manifest{}, state, err
@@ -408,6 +419,16 @@ func loadInstallation(home string, paths map[string]string, remove bool) (manife
 		if err := json.Unmarshal(state.old, &m); err != nil {
 			return manifest{}, state, errorf("invalid installation record %s, restore the original record (%w)", state.path, err)
 		}
+	}
+	return m, state, nil
+}
+
+func loadInstallation(home string, paths map[string]string, remove bool) (manifest, change, error) {
+	m, state, err := readInstallation(home)
+	if err != nil {
+		return manifest{}, state, err
+	}
+	if state.old != nil {
 		// A new ~/.tmux.conf can shadow the original XDG config. Uninstall
 		// may still clean that known path without touching the new file.
 		if remove && m.Files["tmux"].Path == paths["tmuxAlt"] {
@@ -438,13 +459,14 @@ func setup(ctx context.Context, args []string) error {
 func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	remove := args[0] == "uninstall"
 	flags := commandFlags(args[0])
-	var request, mode, mouse, desktop string
+	var request, mode, mouse, desktop, sessions string
 	var upgrade bool
 	if !remove {
 		flags.BoolVar(&upgrade, "upgrade", false, tr("upgrade only installed agents still on PATH"))
 		flags.StringVar(&request, "agents", "", tr("comma-separated agent names or all, omit to select interactively"))
 		flags.StringVar(&mouse, "mouse", "", tr("on enables global mouse mode and status bar clicks (older tmux versions lose default binding notes), keep preserves tmux settings"))
 		flags.StringVar(&desktop, "desktop", "", tr("desktop notifications (off, on for project name, title to include task titles)"))
+		flags.StringVar(&sessions, "sessions", "", tr("resume AI conversations with tmux-resurrect (on or off)"))
 		flags.StringVar(&mode, "tab", "", tr("auto, emoji, color, dot, title, off"))
 	}
 	dry := flags.Bool("dry-run", false, tr("preview changes without writing files"))
@@ -468,6 +490,9 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	}
 	if mouse != "" && mouse != "on" && mouse != "keep" {
 		return errorf("unknown mouse mode %q, use --mouse on or --mouse keep", mouse)
+	}
+	if sessions != "" && sessions != "on" && sessions != "off" {
+		return errorf("unknown session restore mode %q, use --sessions on or --sessions off", sessions)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -493,24 +518,38 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	var selected []string
 	if !remove {
 		var menu *installMenu
-		if _, ok := pickerTerminal(in, os.Stdout); ok && request == "" && mode == "" && mouse == "" && desktop == "" {
+		if _, ok := pickerTerminal(in, os.Stdout); ok && request == "" && mode == "" && mouse == "" && desktop == "" && sessions == "" {
 			info = inspectMouse(ctx)
+			plugins := inspectSessions(ctx, home)
 			menu = &installMenu{
 				tab: m.Tab, desktop: m.Desktop, mouse: m.Mouse, preview: *dry,
+				sessions: plugins.enabled(m.Sessions), plugins: plugins,
 				offerMouse: m.Mouse || info.needsChoice(), legacyMouse: info.legacy,
 			}
 		} else if *dry {
 			info = inspectMouse(ctx)
 		}
-		selected, err = selectAgents(ctx, request, m.Agents, in, os.Stdout, menu)
-		if err != nil || len(selected) == 0 && (menu == nil || !menu.confirmed) {
-			return err
+		settingsOnly := sessions != "" && request == "" && state.old != nil
+		if !settingsOnly {
+			selected, err = selectAgents(ctx, request, m.Agents, in, os.Stdout, menu)
+			if err != nil || len(selected) == 0 && (menu == nil || !menu.confirmed) {
+				return err
+			}
 		}
 		if _, err := exec.LookPath("tmux"); err != nil {
 			return errorf("install tmux first, configuration unchanged")
 		}
 		if menu != nil && menu.confirmed {
 			m.Tab, m.Desktop, m.Mouse = menu.tab, menu.desktop, menu.mouse
+			if menu.sessions != menu.plugins.enabled(m.Sessions) {
+				sessions = "off"
+				if menu.sessions {
+					sessions = "on"
+				}
+			}
+		}
+		if sessions != "" {
+			m.Sessions = sessions
 		}
 		if mouse != "" {
 			m.Mouse = mouse == "on"
@@ -598,6 +637,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 	if *dry {
 		out.preview(home, changes)
 		if !remove {
+			out.plugins = inspectSessions(ctx, home)
 			out.features(m, info, true)
 		}
 		return nil
@@ -630,6 +670,7 @@ func setupWithInput(ctx context.Context, args []string, in io.Reader) error {
 		fmt.Printf(tr("Uninstalled tmux-notify. Restart any running instances of %s to stop notifications.\n"), agentList(m.Agents))
 	} else {
 		changed := slices.ContainsFunc(changes, func(c change) bool { return !same(c.old, c.next) })
+		out.plugins = inspectSessions(ctx, home)
 		out.installResult(m, selected, previousVersion, state.old != nil, changed, inspectMouse(ctx))
 	}
 	return nil

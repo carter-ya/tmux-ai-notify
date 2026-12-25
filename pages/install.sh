@@ -151,8 +151,8 @@ main() {
     case "${1:-}" in
         -h|--help)
             echo "$(msg 'Run sh install.sh to choose agents and alerts. Run it again to change settings.' '直接运行 sh install.sh，勾选要接入的工具和提醒方式。再次运行可修改设置。')"
-            echo 'sh install.sh [--agents codex,claude,agy|all] [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off] [--dry-run]'
-            echo 'sh install.sh --upgrade [--mouse on|keep] [--desktop on|title|off] [--dry-run]'
+            echo 'sh install.sh [--agents codex,claude,agy|all] [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off] [--sessions on|off] [--dry-run]'
+            echo 'sh install.sh --upgrade [--mouse on|keep] [--desktop on|title|off] [--sessions on|off] [--dry-run]'
             echo "$(msg '--mouse on enables global mouse mode and status summary clicks. tmux 3.4–3.6 cannot restore default binding notes. Use keep to preserve tmux settings.' '--mouse on 开启全局鼠标和 状态摘要点击，tmux 3.4–3.6 无法恢复默认绑定的注释。keep 沿用 tmux 设置。')"
             echo 'sh install.sh --uninstall [--dry-run]'
             echo "$(msg 'Language' '语言')  TMUX_NOTIFY_LANG=en|zh|auto"

@@ -58,6 +58,10 @@ Reopen the menu at any time. It keeps your current selections.
 
 [Preview tab styles](https://carter-ya.github.io/tmux-notify/#alerts) · [Troubleshoot alerts](docs/reference.md#missing-or-duplicate-alerts) · [Change the CLI language](docs/reference.md#language)
 
+## Resume after a restart
+
+[Load tmux-resurrect](docs/reference.md#resume-after-a-restart) and select **Session restore** in the installation menu. Press the prefix followed by **Ctrl+s** to save the layout and conversations. After a restart, open tmux and press the prefix followed by **Ctrl+r** to reopen Codex, Claude Code and agy in their original panes. Optionally add tmux-continuum for periodic saves and automatic restore when tmux starts.
+
 ## Monitor multiple machines
 
 Install tmux-notify on each machine and verify that SSH can connect without prompting. Replace the host aliases below with yours. Run this in a local terminal **outside tmux** for a live list and desktop alerts.

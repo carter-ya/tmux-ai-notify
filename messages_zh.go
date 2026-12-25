@@ -1,6 +1,56 @@
 package main
 
 var chinese = map[string]string{
+	"The status bar is off in this session.": "当前会话已关闭状态栏。",
+	"For automatic restore, load the tmux-notify block before TPM or tmux-continuum. Check the order in %s.": "要在启动时自动恢复，请先加载 tmux-notify 配置块，再加载 TPM 或 tmux-continuum。请检查 %s 的加载顺序。",
+	"Resumed in target pane. Original shell kept in window %s.\n":                                            "已在目标窗格恢复对话。原终端保留在窗口 %s。\n",
+
+	"Session restore":         "会话恢复",
+	"Requires tmux-resurrect": "需要 tmux-resurrect",
+	"resume AI conversations with tmux-resurrect (on or off)":                   "配合 tmux-resurrect 恢复 AI 对话（on 或 off）",
+	"unknown session restore mode %q, use --sessions on or --sessions off":      "未知会话恢复模式 %q，请使用 --sessions on 或 --sessions off",
+	"invalid session restore settings":                                          "无效的会话恢复设置",
+	"tmux-resurrect hook in use.\nExisting hooks are kept.":                     "tmux-resurrect 钩子已占用。\n保留原有钩子。",
+	"Needs tmux-resurrect.\nInstall and load it first.":                         "未检测到 tmux-resurrect。\n需先安装并加载该插件。",
+	"tmux-resurrect found.\nCheck it loads in tmux.":                            "已找到 tmux-resurrect。\n请确认 tmux 已加载插件。",
+	"tmux-resurrect hook in use":                                                "tmux-resurrect 钩子已占用",
+	"tmux-continuum auto-restore":                                               "tmux-continuum 自动恢复",
+	"tmux-resurrect loaded":                                                     "已加载 tmux-resurrect",
+	"tmux-resurrect found on disk":                                              "已找到 tmux-resurrect 文件",
+	"Auto-restore at startup.":                                                  "启动时自动恢复对话。",
+	"Resumes AI conversations.":                                                 "恢复窗格中的 AI 对话。",
+	"Stores IDs and paths here.":                                                "在本机保存 ID 和目录。",
+	"Blocked by an existing tmux-resurrect hook. Existing hooks are kept.":      "tmux-resurrect 钩子已被占用，已保留原有钩子，恢复暂未生效。",
+	"Waiting for tmux-resurrect. Install and load tmux-plugins/tmux-resurrect.": "等待插件就绪。请安装并加载 tmux-plugins/tmux-resurrect。",
+	"tmux-resurrect found on disk. Check that it loads when tmux starts.":       "已找到 tmux-resurrect 文件，请确认 tmux 启动时会加载该插件。",
+	"Inactive. Check the tmux-resurrect hooks.":                                 "暂未生效，请检查 tmux-resurrect 钩子。",
+	"Prefix + %s to save, prefix + %s to restore.":                              "前缀键 + %s 保存，前缀键 + %s 恢复。",
+	"\ntmux-continuum saves periodically and restores at startup.":              "\ntmux-continuum 会定时保存，并在启动时恢复。",
+	"\ntmux-continuum restores at startup. Periodic saves are disabled.":        "\ntmux-continuum 会在启动时恢复，定时保存已关闭。",
+	"\ntmux-continuum saves periodically. Startup restore was not detected.":    "\ntmux-continuum 会定时保存，未检测到启动时自动恢复。",
+	"\ntmux-continuum found. Automatic restore was not detected.":               "\n已找到 tmux-continuum，未检测到自动恢复。",
+	"\nOptional automation requires tmux-continuum.":                            "\n如需自动恢复，可选用 tmux-continuum。",
+
+	"Invalid tmux pane ID": "无效的 tmux 窗格编号",
+	"Missing or expired tmux-resurrect pre-restore hook. Skipping automatic restore.": "缺少 tmux-resurrect 恢复前记录或记录已过期，已跳过自动恢复。",
+	"Already open":                                                       "已打开",
+	"Skipped, no matching free shell":                                    "未找到匹配的空闲终端，已跳过",
+	"Skipped, agent or launcher configuration changed":                   "工具或启动器配置已变更，已跳过",
+	"Skipped, working directory unavailable":                             "工作目录不可用，已跳过",
+	"Would resume":                                                       "可恢复",
+	"Skipped, pane busy or already restoring":                            "窗格正忙或正在恢复，已跳过",
+	"Resume command sent":                                                "已发送恢复命令",
+	"Cannot verify Codex session index in %s":                            "无法核对 %s 中的 Codex 会话索引",
+	"Skipped %s:%s (%s), missing or ambiguous session ID or launcher.\n": "已跳过 %s:%s (%s)，无法唯一确定会话 ID 或启动器。\n",
+	"No identifiable conversations. Previous save kept.":                 "没有可识别的会话，已保留原有记录。",
+	"Session file is too large":                                          "会话记录文件过大",
+	"Saved %d conversations.\n":                                          "已保存 %d 个会话。\n",
+	"Expected a private session file (0600)":                             "需要仅当前用户可读写的会话文件（0600）",
+	"Invalid session file":                                               "无效的会话记录文件",
+	"Use sessions save, sessions list or sessions restore [--dry-run]":   "请使用 sessions save、sessions list 或 sessions restore [--dry-run]",
+	"No saved conversations for this tmux server.":                       "当前 tmux 服务尚无已保存的会话。",
+	"The saved conversations belong to a different tmux layout. Skipping automatic restore.": "会话记录与当前 tmux 布局文件不匹配，已跳过自动恢复。",
+
 	"From a client on the checked tmux server, jump to %s with  tmux -S %s switch-client -t %s\n": "请在对应 tmux 服务的客户端中跳转到 %s  →  tmux -S %s switch-client -t %s\n",
 	"managed files %q and %q refer to the same path":                                              "受管文件 %q 和 %q 指向同一路径",
 	"invalid Codex home %q, use an absolute directory":                                            "无效的 Codex 目录 %q，请使用绝对路径",
@@ -297,13 +347,15 @@ var chinese = map[string]string{
 const usageZH = `tmux-notify — 在 tmux 中监控前台 AI 工具
 
   tmux-notify install                             交互选择工具和功能
-  tmux-notify install --agents codex,claude,agy [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off]
-  tmux-notify install --upgrade [--desktop on|title|off] [--dry-run]  仅升级已接入的工具
+  tmux-notify install --agents codex,claude,agy [--tab auto|emoji|dot|color|title|off] [--mouse on|keep] [--desktop on|title|off] [--sessions on|off]
+  tmux-notify install --upgrade [--desktop on|title|off] [--sessions on|off] [--dry-run]  仅升级已接入的工具
   tmux-notify --version                           查看版本
   tmux-notify uninstall                           卸载
   tmux-notify codex add NAME [--home DIR] [--dry-run]  注册 Codex 启动器
   tmux-notify codex remove NAME [--dry-run]       移除启动器
   tmux-notify codex list                          列出启动器和配置目录
+  tmux-notify sessions save | list                保存或列出本机 AI 会话
+  tmux-notify sessions restore [--dry-run]        在匹配的 tmux 窗格中恢复对话
   tmux-notify doctor                              检查 Codex 别名、钩子和窗格标题
   tmux-notify list [ssh-host ...]                 查看本机或多台机器的状态
   tmux-notify watch [-notify | -notify-title] [-title] [-tab dot|color|emoji] [-interval 3s] [ssh-host ...]

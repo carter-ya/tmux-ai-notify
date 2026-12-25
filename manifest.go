@@ -46,7 +46,7 @@ func (m manifest) checksum() string {
 func (m manifest) validate(paths map[string]string) error {
 	switch m.Version {
 	case 1:
-		if m.Integrity != "" || m.AppVersion != "" || m.Mouse || m.Desktop != "" {
+		if m.Integrity != "" || m.AppVersion != "" || m.Mouse || m.Desktop != "" || m.Sessions != "" {
 			return errorf("installation record version mismatch")
 		}
 	case 2:
@@ -58,6 +58,9 @@ func (m manifest) validate(paths map[string]string) error {
 	}
 	if m.Desktop != "" && m.Desktop != "on" && m.Desktop != "title" {
 		return errorf("invalid desktop notification settings")
+	}
+	if m.Sessions != "" && m.Sessions != "on" && m.Sessions != "off" {
+		return errorf("invalid session restore settings")
 	}
 	if !slices.Contains(installTabModes, m.Tab) || len(m.Agents) == 0 {
 		return errorf("missing or invalid display mode or agent list")

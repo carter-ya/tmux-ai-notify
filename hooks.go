@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -172,8 +173,34 @@ func hook(agent string, input io.Reader) error {
 	if state == "clear" {
 		action = fmt.Sprintf("set-option -pu -t %s %s", id, paneOption)
 	}
+	// Keep the conversation separate from state and read receipts. The
+	// foreground and subagent guards must apply to both updates together.
+	session := h.Session
+	if agent == "agy" {
+		session = h.Conversation
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
 	defer cancel()
+	owner := ""
+	// The pane's shell usually survives many invocations of the same agent.
+	raw, err := tmux(ctx, "display-message", "-p", "-t", id, "#{pane_pid}:#{b:pane_current_command}")
+	if err != nil {
+		return err
+	}
+	pid, cmd, _ := strings.Cut(strings.TrimSuffix(string(raw), "\n"), ":")
+	if n, e := strconv.Atoi(pid); e == nil && n > 0 {
+		if otherPaneJob(n) {
+			return nil
+		}
+		if state != "clear" && threadID.MatchString(session) && agentCommand(agent, cmd) {
+			owner = sessionOwner(n, cmd)
+		}
+	}
+	if owner != "" {
+		action += fmt.Sprintf(" ; set-option -p -t %s @tn_session %s:%s:%s", id, agent, session, owner)
+	} else if state == "clear" || h.Event == "SessionStart" || h.AgyEvent == "SessionStart" || session != "" {
+		action += " ; set-option -pu -t " + id + " @tn_session"
+	}
 	_, err = tmux(ctx, "if-shell", "-F", "-t", id, match, action)
 	return err
 }

@@ -13,6 +13,10 @@ import (
 	"github.com/rivo/uniseg"
 )
 
+func installOption(rows []installRow, key string) int {
+	return slices.IndexFunc(rows, func(r installRow) bool { return r.key == key })
+}
+
 func TestInstallMenu(t *testing.T) {
 	t.Setenv("TMUX_NOTIFY_LANG", "zh")
 	run := func(m *installMenu, available, installed []string, keys string) ([]string, string) {
@@ -55,6 +59,16 @@ func TestInstallMenu(t *testing.T) {
 	if m.confirmed || len(got) != 0 || !strings.Contains(screen, "Enter 预览") {
 		t.Fatal(m, screen)
 	}
+	m = &installMenu{tab: "emoji"}
+	got, screen = run(m, nil, agentNames, "k \r")
+	if !m.confirmed || len(got) != 0 || !m.sessions || !strings.Contains(screen, "[x] 会话恢复") || !strings.Contains(screen, "未检测到 tmux-resurrect") {
+		t.Fatal(m, screen)
+	}
+	m.plugins = sessionInfo{loaded: true, auto: true}
+	_, screen = run(m, nil, agentNames, "k \r")
+	if m.sessions || !strings.Contains(screen, "启动时自动恢复对话") {
+		t.Fatal(m, screen)
+	}
 }
 
 func TestInstallMenuExamples(t *testing.T) {
@@ -88,7 +102,7 @@ func TestNarrowEnglishTabHint(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	m := &installMenu{tab: "emoji"}
 	rows := m.rows(nil, nil)
-	screen := m.renderSize(30, 8, []string{"codex"}, rows, len(rows)-1, "")
+	screen := m.renderSize(30, 8, []string{"codex"}, rows, installOption(rows, "tab"), "")
 	for _, want := range []string{"> [x] Tabs", "←/→ to change tab style", "Space toggle", "Enter save", "Esc cancel"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("30x8: missing %q in %q", want, screen)
@@ -96,6 +110,26 @@ func TestNarrowEnglishTabHint(t *testing.T) {
 	}
 	if strings.Count(screen, "\r\n") >= 8 {
 		t.Errorf("30x8: too many lines in %q", screen)
+	}
+}
+
+func TestSessionMenuSmallTerminal(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+	for _, lang := range []string{"en", "zh"} {
+		t.Setenv("TMUX_NOTIFY_LANG", lang)
+		for _, plugins := range []sessionInfo{{}, {resurrect: true}, {loaded: true}, {auto: true, loaded: true}, {conflict: true}} {
+			menu := &installMenu{plugins: plugins, sessions: true, tab: "emoji"}
+			rows := menu.rows(nil, nil)
+			screen := menu.renderSize(30, 8, []string{"codex"}, rows, installOption(rows, "sessions"), "")
+			if strings.Count(screen, "\r\n") >= 8 || !strings.Contains(screen, "> [x] "+tr("Session restore")) || !strings.Contains(screen, "Enter") {
+				t.Fatal(screen)
+			}
+			for _, hint := range strings.Split(plugins.hint(), "\n") {
+				if !strings.Contains(screen, hint) {
+					t.Fatalf("clipped %q in %q", hint, screen)
+				}
+			}
+		}
 	}
 }
 
@@ -158,7 +192,7 @@ func TestLegacyMouseWarningFits(t *testing.T) {
 	for _, width := range []int{30, 40, 52, 55, 80} {
 		for _, height := range []int{8, 16, 24} {
 			for _, installed := range [][]string{nil, {"codex"}} {
-				screen := m.renderSize(width, height, installed, rows, len(rows)-1, "")
+				screen := m.renderSize(width, height, installed, rows, installOption(rows, "mouse"), "")
 				for _, want := range []string{"> [ ] 点击状态栏打开面板", "全局鼠标影响滚轮和选区。", "默认绑定的注释无法恢复。", "Enter", "Esc"} {
 					if !strings.Contains(screen, want) {
 						t.Fatalf("%dx%d: missing %q: %q", width, height, want, screen)

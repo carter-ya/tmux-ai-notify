@@ -16,6 +16,8 @@ type installMenu struct {
 	tab, desktop, lastTab     string
 	mouse, preview, confirmed bool
 	offerMouse, legacyMouse   bool
+	sessions                  bool
+	plugins                   sessionInfo
 }
 
 var tabLabels = map[string]string{
@@ -52,7 +54,7 @@ func (m *installMenu) rows(options []string, checked []bool) []installRow {
 		}
 		rows = append(rows, installRow{"mouse", tr("Click status for panel"), hint, m.mouse})
 	}
-	return rows
+	return append(rows, installRow{"sessions", tr("Session restore"), m.plugins.hint(), m.sessions})
 }
 
 func (m *installMenu) toggle(key string, step int) {
@@ -71,6 +73,8 @@ func (m *installMenu) toggle(key string, step int) {
 		}
 	case "mouse":
 		m.mouse = !m.mouse
+	case "sessions":
+		m.sessions = !m.sessions
 	case "tab":
 		if step != 0 {
 			styles := []string{"emoji", "title", "auto", "dot", "color"}
@@ -92,6 +96,8 @@ func (m *installMenu) toggle(key string, step int) {
 
 func (m *installMenu) example(key string) string {
 	switch key {
+	case "sessions":
+		return m.plugins.shortcuts()
 	case "tab":
 		return tabExample(m.tab)
 	case "desktop", "title":
@@ -166,12 +172,13 @@ func (m *installMenu) renderSize(width, height int, installed []string, rows []i
 			box = "[x]"
 		}
 		line := fmt.Sprintf("%s %s %s", pointer, box, r.label)
-		if width >= 72 {
+		if width >= 72 && m != nil {
 			description := map[string]string{
-				"desktop": tr("Input, error or completion"),
-				"title":   tr("May appear on the lock screen"),
-				"tab":     tr("←/→ change style"),
-				"mouse":   tr("Enables global mouse mode"),
+				"desktop":  tr("Input, error or completion"),
+				"title":    tr("May appear on the lock screen"),
+				"tab":      tr("←/→ change style"),
+				"mouse":    tr("Enables global mouse mode"),
+				"sessions": m.plugins.description(),
 			}
 			if text := description[r.key]; text != "" {
 				line = padCells(line, 40) + text

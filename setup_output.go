@@ -27,12 +27,13 @@ func agentList(agents []string) string {
 type setupOutput struct {
 	io.Writer
 	terminal, styled bool
+	plugins          sessionInfo
 }
 
 func setupStream(w io.Writer) setupOutput {
 	f, ok := w.(*os.File)
 	tty := ok && term.IsTerminal(int(f.Fd()))
-	return setupOutput{w, tty, tty && os.Getenv("TERM") != "dumb" && os.Getenv("NO_COLOR") == ""}
+	return setupOutput{Writer: w, terminal: tty, styled: tty && os.Getenv("TERM") != "dumb" && os.Getenv("NO_COLOR") == ""}
 }
 
 func (out setupOutput) paint(code, text string) string {
@@ -166,6 +167,7 @@ func (out setupOutput) features(m manifest, info mouseInfo, preview bool) {
 			out.row("", out.paint("33", tr("Allow iTerm2 or Warp to send desktop notifications.")))
 		}
 	}
+	out.row(tr("Session restore"), out.plugins.notice(m.Sessions, preview))
 	if !out.styled {
 		fmt.Fprintln(out, info.notice(m.Mouse, preview))
 		return
@@ -177,7 +179,7 @@ func (out setupOutput) features(m manifest, info mouseInfo, preview bool) {
 	out.row(tr("Status click"), strings.ReplaceAll(details, "\n  ", "\n"))
 	summary := out.paint("1;36", statusSummary(exampleSnapshot(), 0, false))
 	switch {
-	case !info.supported:
+	case !info.supported || info.statusOff:
 		out.example(tr("Press prefix + N → choose a pane → press Enter to jump"))
 	case info.live && info.enabled && info.linked && !preview:
 		out.example(fmt.Sprintf(tr("Click %s → choose a pane → press Enter to jump"), summary))

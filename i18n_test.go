@@ -104,7 +104,7 @@ func TestEnglishUI(t *testing.T) {
 		if !strings.Contains(titleScreen, "Lock screen may show titles") || !strings.Contains(titleScreen, "Also enables notifications.") {
 			t.Errorf("missing title warning: %q", titleScreen)
 		}
-		screen := menu.renderSize(width, 8, []string{"codex"}, rows, len(rows)-1, "")
+		screen := menu.renderSize(width, 8, []string{"codex"}, rows, installOption(rows, "mouse"), "")
 		for _, want := range []string{"Click status for panel", "notes cannot be restored.", "Enter preview", "Esc cancel"} {
 			if !strings.Contains(screen, want) {
 				t.Errorf("missing %q in %q", want, screen)

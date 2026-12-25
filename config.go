@@ -146,6 +146,97 @@ func editTmux(data []byte, remove bool) ([]byte, error) {
 	return []byte(strings.Join(lines, "")), nil
 }
 
+// A synchronous TPM or continuum startup can finish restoring the layout
+// before tmux reaches an appended source-file. Only move our exact block
+// before a standalone loader. Preserve custom blocks and ambiguous syntax
+// byte-for-byte and ask the user to check the order instead.
+func beforeSessionPlugins(data []byte) (next []byte, checkOrder bool) {
+	lines := strings.SplitAfter(string(data), "\n")
+	loader, start, depth := -1, -1, 0
+	for i, line := range lines {
+		text := strings.TrimSpace(line)
+		if text == tmuxStart {
+			start = i
+			continue
+		}
+		if start >= 0 && text == tmuxSource {
+			if loader < 0 {
+				return data, checkOrder
+			}
+			if depth != 0 || start+3 > len(lines) || strings.Join(lines[start:start+3], "") != tmuxBlock {
+				return data, true
+			}
+			// Move only installer-owned lines. Do not reorder the user's
+			// plugin declarations, settings or comments relative to each other.
+			lines[start], lines[start+1], lines[start+2] = "", "", ""
+			lines[loader] = tmuxBlock + lines[loader]
+			return []byte(strings.Join(lines, "")), checkOrder
+		}
+		if text == "" || strings.HasPrefix(text, "#") {
+			continue
+		}
+		// A later status-right, key binding or hook may override the
+		// snippet if we move it across any intervening configuration.
+		if loader >= 0 {
+			return data, true
+		}
+		var words []string
+		end := 0
+		for _, span := range tmuxWords.FindAllStringIndex(text, -1) {
+			if strings.TrimSpace(text[end:span[0]]) != "" {
+				return data, true // incomplete quoting or a continuation
+			}
+			word := text[span[0]:span[1]]
+			end = span[1]
+			if strings.HasPrefix(word, "#") {
+				end = len(text)
+				break
+			}
+			words = append(words, tmuxUnquote.Replace(word))
+		}
+		if end != len(text) || len(words) == 0 {
+			return data, true
+		}
+		if slices.Contains(words, ";") && (strings.Contains(text, "/tpm") || strings.Contains(text, "continuum.tmux")) {
+			return data, true
+		}
+		switch words[0] {
+		case "%if", "{":
+			depth++
+		case "%endif", "}":
+			depth--
+		case "run", "run-shell":
+			args := words[1:]
+			if len(args) == 2 && args[0] == "-b" {
+				args = args[1:]
+			}
+			if len(args) != 1 || strings.ContainsAny(args[0], ";&|") {
+				checkOrder = true
+				continue
+			}
+			switch filepath.Base(args[0]) {
+			case "tpm", "continuum.tmux":
+				if depth != 0 {
+					return data, true
+				}
+				if loader < 0 {
+					loader = i
+				}
+			case "resurrect.tmux":
+				// Installing tmux-resurrect's key bindings does not restore.
+			default:
+				checkOrder = true
+			}
+		case "so", "source", "source-file", "if", "if-shell":
+			checkOrder = true
+		}
+		if len(words) > 1 && words[len(words)-1] == "{" {
+			depth++
+		}
+	}
+	return data, true
+}
+
 func editBlock(data []byte, block string, remove bool) ([]byte, error) {
 	s := string(data)
 	if remove {

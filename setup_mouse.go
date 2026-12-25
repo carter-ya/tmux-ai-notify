@@ -11,6 +11,7 @@ type mouseInfo struct {
 	version                      string
 	supported, legacy            bool
 	live, enabled, opted, linked bool
+	statusOff                    bool
 }
 
 func mouseVersion(version string) mouseInfo {
@@ -28,13 +29,15 @@ func mouseVersion(version string) mouseInfo {
 func inspectMouse(ctx context.Context) mouseInfo {
 	ctx, stop := context.WithTimeout(ctx, 2*time.Second)
 	defer stop()
-	b, err := tmux(ctx, "display-message", "-p", "#{version} #{mouse} #{==:#{@tmux_notify_legacy_mouse},on}")
-	if fields := strings.Fields(string(b)); err == nil && len(fields) == 3 {
+	b, err := tmux(ctx, "display-message", "-p", "#{version} #{mouse} #{==:#{@tmux_notify_legacy_mouse},on} #{status}")
+	if fields := strings.Fields(string(b)); err == nil && len(fields) == 4 {
 		info := mouseVersion(fields[0])
 		info.live, info.enabled, info.opted = true, fields[1] == "1", fields[2] == "1"
-		right, _ := tmux(ctx, "show-options", "-Av", "status-right")
-		info.linked = (strings.HasPrefix(string(right), "#[range=user|tn-ai]") ||
-			strings.HasPrefix(string(right), "#[range=control|6]")) && strings.Contains(string(right), "tmux-notify status")
+		info.statusOff = fields[3] == "off" || fields[3] == "0"
+		raw, _ := tmux(ctx, "show-options", "-Av", "status-right")
+		_, right := splitContinuum(string(raw))
+		info.linked = (strings.HasPrefix(right, "#[range=user|tn-ai]") ||
+			strings.HasPrefix(right, "#[range=control|6]")) && strings.Contains(right, "tmux-notify status")
 		return info
 	}
 	b, _ = tmux(ctx, "-V")
@@ -58,6 +61,8 @@ func (info mouseInfo) clickDetails(manage, preview bool) string {
 	switch {
 	case !info.supported:
 		return tr("Requires tmux 3.4 or later.") + fallback
+	case info.statusOff && !preview:
+		return tr("The status bar is off in this session.") + fallback
 	case preview || !info.live:
 		if manage {
 			plan := tr("Global mouse mode will be enabled if the binding succeeds.")
